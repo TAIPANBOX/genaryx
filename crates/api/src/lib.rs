@@ -26,6 +26,13 @@
 //! stays in the shell. The DATA every plane reads ([`bus::AppState`], [`bus::BusMode`],
 //! [`events::UiEvent`]) lives here too, because every shell reads it.
 
+// The command surface returns `Result<Dto, ()>` (15 signatures, several documented
+// as "never fails"). Clippy's `result_unit_err`, which the 1.100.1 toolchain pinned
+// in this repository runs with `-D warnings`, flags every one. Giving them a real
+// error type is a cross-crate change of its own, so this allow covers the crate and
+// states the reason once, instead of one attribute per function.
+#![allow(clippy::result_unit_err)]
+
 pub mod bench;
 pub mod bus;
 pub mod console_actor;
