@@ -41,7 +41,7 @@ COPY apps/web/ ./
 RUN pnpm exec tsc && pnpm exec vite build --mode web
 
 # --- the console binary -----------------------------------------------------
-FROM rust:1.96.1-slim@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS rust
+FROM rust:1.100.1-slim@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust
 WORKDIR /src
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates \
@@ -51,7 +51,7 @@ COPY . ./
 # is told to use the installed one, so it does not read the file and fetch the
 # components it lists during a release build. A bump of one without the other
 # stops here.
-ENV RUSTUP_TOOLCHAIN=1.96.1
+ENV RUSTUP_TOOLCHAIN=1.100.1
 RUN want=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml) \
  && rustc --version | grep -q "^rustc $want " \
  && cargo build --release --locked -p genaryx-web
