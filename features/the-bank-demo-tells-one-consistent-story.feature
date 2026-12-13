@@ -95,3 +95,21 @@ Feature: The bank demo scenario tells one consistent story
     Given the preview runs without the bank scenario, or a real box answers
     When a bank panel asks for its read
     Then it renders nothing
+
+  # @test:no_agent_is_stopped_before_its_policy_began_to_decide
+  Scenario: Nothing is refused before an agent's policy begins to decide
+    Given the preview runs the bank scenario
+    When an operator reads the stops of any agent
+    Then none is earlier than that agent's enforce event, an agent still in its shadow week has none, and the INC-2291 hold stays on 9 December
+
+  # @test:bank_presets_use_the_newest_models_through_the_stack_gateway
+  Scenario: Felyx's cloud presets go through the stack's gateway
+    Given the preview runs the bank scenario
+    When an operator opens Connect Felyx
+    Then the cloud presets are the newest models and their base URL is the stack's TokenFuse gateway
+
+  # @test:outside_the_bank_scenario_the_product_presets_are_unchanged
+  Scenario: The product presets stay as they are outside the bank scenario
+    Given the preview runs without the bank scenario
+    When an operator opens Connect Felyx
+    Then the presets are the product's own

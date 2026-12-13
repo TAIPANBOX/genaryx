@@ -147,6 +147,27 @@ describe("the meridian-bank scenario wires the scenario file into every plane", 
   });
 });
 
+describe("stops follow enforcement", () => {
+  it("no_agent_is_stopped_before_its_policy_began_to_decide", async () => {
+    const hero = await mock.mockInvoke<{ history: { kind: string; ts: string }[] }>("agent_record", { agent_id: HERO });
+    const heroLive = hero.history.find((h) => h.kind === "live")!.ts;
+    const fileLive = (scenario as unknown as { hero: { lifecycle: { kind: string; ts: string }[] } }).hero.lifecycle.find((e) => e.kind === "live")!.ts;
+    expect(Date.parse(heroLive)).toBe(Date.parse(fileLive));
+    for (const a of mock.FLEET) {
+      const live = a.history.find((h) => h.kind === "live");
+      const stops = await mock.mockInvoke<{ entries: { ts: string; type_: string }[] }>("agent_stops", { agent_id: a.id });
+      // Still in its shadow week: priced and checked, nothing refused.
+      if (!live) {
+        expect(stops.entries, a.id).toEqual([]);
+        continue;
+      }
+      for (const e of stops.entries) expect(e.ts >= live!.ts, `${a.id} ${e.type_} at ${e.ts} before ${live!.ts}`).toBe(true);
+    }
+    const heroStops = await mock.mockInvoke<{ entries: { ts: string; type_: string; reason: string }[] }>("agent_stops", { agent_id: HERO });
+    expect(heroStops.entries.some((e) => e.type_ === "policy_hold" && e.reason.startsWith("INC-2291") && e.ts.startsWith("2026-12-09"))).toBe(true);
+  });
+});
+
 describe("without the variable the default demo is what it was", () => {
   it("the_default_fleet_is_the_four_unit_estate", async () => {
     vi.unstubAllEnvs();

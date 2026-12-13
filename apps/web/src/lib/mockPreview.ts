@@ -1622,6 +1622,18 @@ const IDRYX_DETECTORS = [
   "beaconing",
 ];
 
+/** Days since the bank agent's policy began to decide (its `live` event, the
+ * end of its shadow week). Nothing is blocked before it: in shadow every call
+ * is priced and checked and nothing is refused, so the seeded stops,
+ * anomalies and budget events of a bank agent all fall after it. */
+function bankEnforcedDays(a: FleetAgent): number {
+  const live = a.history.find((h) => h.kind === "live");
+  if (!live) return 0;
+  const fromMs = Date.parse(live.ts);
+  // A minute inside the window, so the oldest event never lands on the switch itself.
+  return Math.max(0, Math.min(365, (now - fromMs - 60_000) / DAY));
+}
+
 /** One agent's year, built once and reused across renders and windows. */
 const seededYear = new Map<string, SeededEvent[]>();
 
@@ -1633,12 +1645,13 @@ function yearFor(a: FleetAgent): SeededEvent[] {
   const base = pseudo(id);
   // Between 0 and ~48 events over the year. A third of the fleet is quiet all
   // year, which is what a governed estate actually looks like.
-  const total = base < 0.34 ? 0 : Math.round(base * 48);
+  // A bank agent still in its shadow week has refused nothing yet.
+  const total = base < 0.34 || (a.bank && bankEnforcedDays(a) <= 0) ? 0 : Math.round(base * 48);
   const out: SeededEvent[] = [];
   for (let i = 0; i < total; i++) {
     const p = pseudo(`${id}:${i}`);
     // Recent-weighted: p**1.7 clusters toward 0, which is "days ago = few".
-    const daysAgo = Math.pow(p, 1.7) * (a.bank ? Math.min(365, a.bank.onboardedDaysAgo) : 365);
+    const daysAgo = Math.pow(p, 1.7) * (a.bank ? bankEnforcedDays(a) : 365);
     const roll = pseudo(`${id}:kind:${i}`);
     const kind: SeededEvent["kind"] = roll < 0.62 ? "blocked" : roll < 0.88 ? "anomaly" : "budget";
     // Roughly half the odd behaviour is an idryx finding, which is the shape a
