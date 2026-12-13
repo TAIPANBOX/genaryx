@@ -126,6 +126,7 @@ const UNIT_LABELS: Readonly<Record<string, string>> = {
   "customer-support": "Customer Support",
   "corporate-banking": "Corporate Banking",
   compliance: "Compliance",
+  security: "Security",
 };
 
 /** Pretty display name for a business-unit id. Known ids (the ten the
@@ -164,6 +165,7 @@ const TEAM_TO_UNIT: Record<string, string> = {
   data: "data",
   devops: "devops",
   platform: "platform",
+  security: "security",
 };
 
 export function unitForTeam(team: string): string {

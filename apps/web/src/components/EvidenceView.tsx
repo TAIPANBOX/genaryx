@@ -10,6 +10,11 @@ import type { MoneyStatus } from "../moneyTypes";
 import { EvidenceManifestView } from "./EvidenceManifestView";
 import { FreshBadge } from "./FreshBadge";
 import { Hero, HeroBand, KpiTile } from "./dash";
+import { BankLoggingSection } from "./BankPanels";
+
+/** The bank demo scenario adds how-it-is-recorded above the pack. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+
 
 const FIELD_STYLE = {
   background: "var(--panel)",
@@ -222,6 +227,7 @@ export function EvidenceView() {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto thin-scroll px-5 py-4 flex flex-col gap-4">
+      {BANK_SCENARIO && <BankLoggingSection />}
       <div className="flex flex-wrap items-center gap-2">
         <FreshBadge variant="onDemand" detail={hhmm} title="nothing here auto-builds - only an explicit Build click does" />
       </div>

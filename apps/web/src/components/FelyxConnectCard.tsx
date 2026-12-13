@@ -68,6 +68,26 @@ export const PROVIDERS: Provider[] = [
   { id: "lmstudio", label: "LM Studio", local: true, defaultModel: "local-model", defaultBase: "http://127.0.0.1:1234/v1" },
 ];
 
+/** The stack's own TokenFuse gateway, by the service name the launchers give
+ * it (README: `GENARYX_COPILOT_LOCAL_HOSTNAMES=tokenfuse-gateway`), the base
+ * URL an SDK points at to be budgeted and policed. */
+export const STACK_GATEWAY = "http://tokenfuse-gateway:4100";
+
+/** The bank demo scenario: its model policy runs Felyx on a local model by
+ * default and on an external one only through the stack's own gateway, so
+ * the same budget and policy apply. Its cloud presets are the newest models
+ * and point at the gateway; a cloud preset with no gateway route is left out. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+
+export function providersFor(bank: boolean): Provider[] {
+  if (!bank) return PROVIDERS;
+  return PROVIDERS.flatMap((p): Provider[] => {
+    if (p.id === "anthropic") return [{ ...p, defaultModel: "claude-haiku-5-5", defaultBase: STACK_GATEWAY }];
+    if (p.id === "openai_compat") return [{ ...p, defaultModel: "gpt-5.4-mini", defaultBase: `${STACK_GATEWAY}/v1` }];
+    return p.local ? [p] : [];
+  });
+}
+
 const inputStyle = {
   width: "100%",
   background: "var(--panel)",
@@ -214,7 +234,8 @@ export function FelyxConnectCard({ onConnected }: { onConnected?: () => void }) 
   const close = () => win?.close();
   const support = felyxConnectSupport();
   const [providerId, setProviderId] = useState<string>("ollama");
-  const provider = PROVIDERS.find((p) => p.id === providerId) ?? PROVIDERS[0];
+  const providers = providersFor(BANK_SCENARIO);
+  const provider = providers.find((p) => p.id === providerId) ?? providers[0];
   const [model, setModel] = useState(provider.defaultModel);
   const [baseUrl, setBaseUrl] = useState(provider.defaultBase ?? "");
   const [apiKey, setApiKey] = useState("");
@@ -298,7 +319,7 @@ export function FelyxConnectCard({ onConnected }: { onConnected?: () => void }) 
       <div style={{ padding: "0 16px 14px" }}>
         <Label>Provider</Label>
         <div className="flex flex-wrap gap-1.5">
-          {PROVIDERS.map((p) => (
+          {providers.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -332,7 +353,9 @@ export function FelyxConnectCard({ onConnected }: { onConnected?: () => void }) 
         >
           {provider.local
             ? "Local runtime: every prompt stays on this machine. No key needed."
-            : "Cloud provider: prompts and your key leave the box. A deliberate BYO-key opt-in."}
+            : BANK_SCENARIO
+              ? "Cloud provider through the stack's TokenFuse gateway: the same budget and policy apply to every call. A deliberate opt-in."
+              : "Cloud provider: prompts and your key leave the box. A deliberate BYO-key opt-in."}
         </div>
 
         <Label>Model</Label>

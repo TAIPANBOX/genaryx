@@ -22,10 +22,16 @@ import { getScenario, onScenarioChange, setScenario, type DemoScenario } from ".
  * no ancestor that could turn `position: fixed` into anything other than
  * viewport-relative.
  */
+/** The bank scenario tells one story; the calm/incident switch belongs to
+ * the default preview only. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+
 export function DemoControls() {
   const [scenario, setLocalScenario] = useState<DemoScenario>(() => getScenario());
 
   useEffect(() => onScenarioChange(() => setLocalScenario(getScenario())), []);
+
+  if (BANK_SCENARIO) return null;
 
   return (
     <div

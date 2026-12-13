@@ -32,6 +32,9 @@ export const PREVIEW_ONLY_COMMANDS = [
   "agent_transfer_owner",
   "agent_set_behaviour",
   "copilot_connect",
+  // The bank demo scenario's own panels (src/demo/meridianBank.ts).
+  "scenario_brief",
+  "copilot_sessions",
 ] as const;
 // preview-only-commands:end
 

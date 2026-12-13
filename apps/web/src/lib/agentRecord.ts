@@ -16,13 +16,17 @@ import { hasBackend, invokeBackend } from "./transport";
  * pretends already exists.
  */
 
-export type LifecycleKind = "launched" | "owned" | "transferred" | "budget_set" | "closed";
+/** The five operator kinds; the bank demo scenario adds its own lifecycle
+ * kinds (registered, onboarded, job_description, delegated, report, ...). */
+export type LifecycleKind = "launched" | "owned" | "transferred" | "budget_set" | "closed" | (string & {});
 
 export interface LifecycleEntry {
   ts: string;
   kind: LifecycleKind;
   detail: string;
   actor: string;
+  /** Which plane recorded it (bank demo scenario only). */
+  source?: string;
 }
 
 export interface AttributionSegment {
@@ -53,6 +57,9 @@ export interface AgentRecord {
   lifecycle?: import("./lifecycleTypes").EntityLifecycleState;
   history: LifecycleEntry[];
   closed?: { by: string; reason: string; wrongdoing: string; ts: string };
+  /** The bank demo scenario's facts about the agent (MOCK-ONLY, and only
+   * with `VITE_GENARYX_SCENARIO=meridian-bank`). */
+  bank?: import("../demo/meridianBank").BankAgentFacts;
 }
 
 /** The agent's owned-record, or `null` when the backend does not keep one

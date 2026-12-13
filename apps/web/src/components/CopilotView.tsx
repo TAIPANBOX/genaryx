@@ -27,6 +27,7 @@ import { GrantedTokenList } from "./ApprovalsInbox";
 import { ConfirmButton } from "./ConfirmButton";
 import { usePopover, PopoverHeader } from "../lib/popover";
 import { FelyxConnectCard, felyxConnectSupport } from "./FelyxConnectCard";
+import { FelyxSessionsPanel } from "./BankPanels";
 
 const FIELD_STYLE = {
   background: "var(--panel)",
@@ -679,7 +680,10 @@ function MessageBubble({
  * So the seed now asks the mock the question and renders what it answers,
  * through the same `askCopilot` path a typed question uses. One generator, one
  * answer, and nothing here to go stale. */
-const DEMO_QUESTION = "Which agent is the runaway, and what did it cost us?";
+/** The bank demo scenario seeds Felyx's reading of its injection case
+ * instead, and lists Felyx's sessions above the transcript. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+const DEMO_QUESTION = BANK_SCENARIO ? "Read INC-2291 for me" : "Which agent is the runaway, and what did it cost us?";
 
 /**
  * The Copilot panel (Phase 6, C0 - docs/PHASE6.md, itrat-console/13 D13): a
@@ -968,6 +972,7 @@ export function CopilotView({
       )}
 
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto thin-scroll px-5 py-2 flex flex-col gap-3">
+        {BANK_SCENARIO && <FelyxSessionsPanel />}
         {messages.length === 0 ? (
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <span className="mono text-[12px] text-center" style={{ color: "var(--faint)", maxWidth: 420 }}>
