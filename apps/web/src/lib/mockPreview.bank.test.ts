@@ -103,10 +103,39 @@ describe("the meridian-bank scenario wires the scenario file into every plane", 
     expect(incidents.map((i) => i.id)).toContain(S.caching_and_logging.cache_incident.id);
     const bus = await mock.mockInvoke<{ run_id: string | null; source: string; data: { incident?: string } | null }[]>("recent_events", { limit: 60 });
     const steps = bus.filter((e) => e.run_id === S.injection.run);
-    expect(steps.map((e) => e.source).sort()).toEqual(S.injection.steps.map((s) => s.source).sort());
+    // trailryx reads the bus, Felyx and the console only view it: their steps stay in the incident text.
+    const writers = S.injection.steps.filter((s) => !["trailryx", "felyx", "genaryx"].includes(s.source));
+    expect(steps.map((e) => e.source).sort()).toEqual(writers.map((s) => s.source).sort());
     for (const inc of S.behaviour_incidents) expect(bus.some((e) => e.data?.incident === inc.id), inc.id).toBe(true);
     const heroEvents = await mock.mockInvoke<{ data: { incident?: string } | null }[]>("agent_events", { agent_id: HERO, limit: 50 });
     expect(heroEvents.some((e) => e.data?.incident === S.injection.incident)).toBe(true);
+  });
+
+  it("every_bank_bus_event_is_a_type_its_source_writes_per_spec_6_2", async () => {
+    // agent-passport SPEC.md 6.2, the registry of what each producer writes today.
+    const REGISTRY: Record<string, string[]> = {
+      tokenfuse: ["budget_exhausted", "sustained_loop", "spend_spike", "fanout_explosion", "breaker_tripped", "dlp_block", "taint_block", "mcp_drift", "identity_mismatch", "tool_call", "budget_threshold", "run_killed", "unit_cap_exceeded", "policy_deny", "dependency_failed", "taint_shadow", "taint_raised", "taint_cleared", "breaker_shadow", "run_stalled", "call_retained", "retained_closed", "dlp_shadow", "rate_limited", "price_fallback"],
+      engram: ["memory_written", "reflection_run", "contradiction_found", "memory_forgotten"],
+      idryx: ["identity_finding"],
+      qryx: ["crypto_finding", "crypto_drift", "policy_violation", "evidence_signed"],
+      wardryx: ["policy_allow", "policy_deny", "approval_requested", "approval_granted", "approval_denied", "approval_timeout", "approval_unanswered", "approval_expired", "approval_withdrawn", "policy_updated", "agent_assertion_refused", "identity_mismatch"],
+      verdryx: ["eval_run", "quality_score", "quality_drift", "slo_burn"],
+      mockryx: ["sim_run", "sim_finding", "blast_radius_measured"],
+      console: ["console_command"],
+      heraldyx: ["alert_sent"],
+      vouchryx: ["delegation_issued", "delegation_denied", "delegation_revoked"],
+      scopyx: ["web_fetch", "web_blocked"],
+      costcrew: ["spend_spike", "budget_threshold", "anomaly_triaged", "anomaly_explained", "anomaly_accepted", "anomaly_dismissed", "budgets_set", "forecast_frozen", "explainer_published", "sprint_planned", "agent_hired", "agent_rebriefed", "agent_removed", "agent_transferred", "agent_state_changed", "generated_estate_replaced", "option_refused", "option_applied", "decision_requested", "cadence_set", "crew_ran", "plan_asked", "anomaly_hinted"],
+      typryx: ["typed_answer", "typed_unanswered", "typed_refused", "calibration_drift"],
+      "agent-conform": ["chain_broken", "chain_unchained", "chain_restarted"],
+      keyryx: ["witness_stream_rewritten", "witness_stream_truncated", "witness_chain_restarted", "witness_checkpoint_invalid", "witness_checkpoint_unsigned", "witness_root_missing", "witness_root_equivocated", "key_rotated", "key_revoked"],
+    };
+    const bank = await import("../demo/meridianBank");
+    const bus = await mock.mockInvoke<{ source: string; type: string }[]>("recent_events", { limit: 5000 });
+    const invented = [...bank.allStoryEvents(), ...bus]
+      .filter((e) => !(REGISTRY[e.source] ?? []).includes(e.type))
+      .map((e) => `${e.source}/${e.type}`);
+    expect([...new Set(invented)]).toEqual([]);
   });
 
   it("felyx_answers_from_its_sessions_and_reads_the_injection_case", async () => {
@@ -164,7 +193,7 @@ describe("stops follow enforcement", () => {
       for (const e of stops.entries) expect(e.ts >= live!.ts, `${a.id} ${e.type_} at ${e.ts} before ${live!.ts}`).toBe(true);
     }
     const heroStops = await mock.mockInvoke<{ entries: { ts: string; type_: string; reason: string }[] }>("agent_stops", { agent_id: HERO });
-    expect(heroStops.entries.some((e) => e.type_ === "policy_hold" && e.reason.startsWith("INC-2291") && e.ts.startsWith("2026-12-09"))).toBe(true);
+    expect(heroStops.entries.some((e) => e.type_ === "approval_requested" && e.reason.startsWith("INC-2291") && e.ts.startsWith("2026-12-09"))).toBe(true);
   });
 });
 

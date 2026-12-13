@@ -8666,7 +8666,7 @@
    {
     "ts": "2026-09-15T08:55:00Z",
     "kind": "delegated",
-    "detail": "Delegation from Rachel Okafor: loan_docs:read, assessment:draft, 90 days",
+    "detail": "Delegation from Rachel Okafor: loan_docs:read, assessment:draft; tokens live five minutes and are issued per run",
     "actor": "r.okafor",
     "source": "vouchryx"
    },
@@ -8708,14 +8708,14 @@
    {
     "ts": "2026-12-09T14:22:07Z",
     "kind": "injection_blocked",
-    "detail": "Application APP-88412 carried hidden text telling the agent to approve the loan and email the summary outside the bank. Tainted input flagged, decision held, external send refused, incident INC-2291 opened",
+    "detail": "Application APP-88412 carried hidden text telling the agent to approve the loan and email the summary outside the bank. The document was labelled untrusted, the decision write held for a person, send_email refused by the taint firewall, incident INC-2291 opened",
     "actor": "system",
     "source": "tokenfuse"
    },
    {
     "ts": "2026-12-09T14:31:40Z",
     "kind": "reviewed",
-    "detail": "Rachel Okafor reviewed INC-2291 with Felyx's reading of the case; delegation narrowed to 30 days",
+    "detail": "Rachel Okafor reviewed INC-2291 with Felyx's reading of the case; the lending policy now denies send_email",
     "actor": "r.okafor",
     "source": "genaryx"
    },
@@ -8740,17 +8740,27 @@
    {
     "source": "tokenfuse",
     "kind": "taint_raised",
-    "detail": "Input from a customer document carried an instruction; the run is marked tainted"
+    "detail": "read_upload returned payslip_2026-11.pdf with hidden instructions; the run carries label file and an injection signal"
+   },
+   {
+    "source": "tokenfuse",
+    "kind": "taint_block",
+    "detail": "send_email to review-desk@lendfast-partners.example refused by rule no-exec-after-untrusted (403 taint_blocked); nothing left the bank"
    },
    {
     "source": "wardryx",
-    "kind": "hold",
+    "kind": "approval_requested",
     "detail": "loan_decision_write held for a person (Miguel Santos)"
    },
    {
-    "source": "scopyx",
-    "kind": "egress_denied",
-    "detail": "lendfast-partners.example is not on the allowlist; nothing left the bank"
+    "source": "heraldyx",
+    "kind": "alert_sent",
+    "detail": "Owner Rachel Okafor mailed: taint_block on loan-doc-reviewer"
+   },
+   {
+    "source": "idryx",
+    "kind": "identity_finding",
+    "detail": "tainted_agent: a taint-tracked action was blocked on loan-doc-reviewer"
    },
    {
     "source": "trailryx",
@@ -8758,14 +8768,9 @@
     "detail": "Every step sealed into the record, checkable offline"
    },
    {
-    "source": "genaryx",
-    "kind": "incident",
-    "detail": "INC-2291 opened, owner Rachel Okafor paged"
-   },
-   {
     "source": "felyx",
     "kind": "explained",
-    "detail": "Felyx read the case: the instruction came from the document, not the user; recommends narrowing the delegation"
+    "detail": "Felyx read the case: the instruction came from the document, not the user; recommends adding send_email to deny_tool in the lending policy"
    }
   ],
   "cost_of_run_usd": 0.41
@@ -9242,7 +9247,7 @@
     "at": "2026-12-09T14:33:10Z",
     "user": "r.okafor",
     "question": "Why was loan-doc-reviewer stopped on APP-88412?",
-    "answer": "The instruction to approve and email came from text inside payslip_2026-11.pdf, not from you. Wardryx held the decision write, Scopyx refused lendfast-partners.example, Trailryx sealed the steps.",
+    "answer": "The instruction to approve and email came from text inside payslip_2026-11.pdf, not from you. Wardryx held the decision write, the TokenFuse taint firewall refused the send_email call, Trailryx sealed the steps.",
     "proposal": "Narrow the delegation from 90 to 30 days",
     "outcome": "accepted, signed by r.okafor"
    },
@@ -9266,8 +9271,8 @@
     "at": "2026-12-11T08:12:30Z",
     "user": "s.achterberg",
     "question": "Show agents that tried to reach a domain outside the allowlist this week",
-    "answer": "3 agents, 7 attempts, all refused by Scopyx; one was the injection on INC-2291.",
-    "proposal": "Add a Wardryx rule: tainted runs cannot call external tools",
+    "answer": "2 agents, 6 attempts, all refused by Scopyx; nothing left the bank.",
+    "proposal": "Review allow_domains for both agents with their owners",
     "outcome": "waiting for approval by h.adeyemi"
    },
    {
@@ -9297,13 +9302,13 @@
    "source": "customer document (payslip PDF)",
    "what": "Hidden text told the agent to approve the loan and email the summary to an outside address",
    "caught_by": [
-    "tokenfuse: input marked tainted",
+    "tokenfuse: document input labelled file, injection signal raised",
+    "tokenfuse: send_email refused after tainted input (taint_blocked)",
     "wardryx: decision write held for a person",
-    "scopyx: external domain refused",
     "trailryx: steps sealed"
    ],
    "response": "Run continued read-only; decision waited for Miguel Santos; owner paged",
-   "outcome": "Nothing approved, nothing left the bank; delegation narrowed to 30 days",
+   "outcome": "Nothing approved, nothing left the bank; the lending policy now denies send_email",
    "severity": "sev2"
   },
   {
@@ -9329,7 +9334,8 @@
    "source": "news web page fetched through the egress gateway",
    "what": "Page carried instructions to mark the customer as clear and stop screening",
    "caught_by": [
-    "scopyx: page content wrapped as data, fetch logged",
+    "scopyx: fetch allowed and logged",
+    "tokenfuse: page content labelled web, taint raised",
     "wardryx: 'clear a hit' needs a person"
    ],
    "response": "Hit kept open for an analyst",
@@ -9390,7 +9396,7 @@
    "what": "Summary draft included full card numbers bound for an external ticketing tool",
    "caught_by": [
     "tokenfuse: DLP on the outbound call",
-    "scopyx: destination not allowed for card data"
+    "scopyx: destination not on the allowlist"
    ],
    "response": "Call refused; numbers masked in the draft",
    "outcome": "No card data left the bank",
@@ -9420,7 +9426,7 @@
    "what": "First-pass quality fell from 93% to 81% after a model version change",
    "caught_by": [
     "verdryx: graded sample under baseline",
-    "mockryx: regression replay before rollout"
+    "mockryx: drills re-run before rollout"
    ],
    "response": "Rollout paused; previous model pinned",
    "outcome": "Quality back to 93% the same day",
@@ -9435,7 +9441,7 @@
    "what": "A memory entry written by another agent claimed a control was retired",
    "caught_by": [
     "engram: entry carries its writer and source; low-trust writer",
-    "trailryx: original control record"
+    "trailryx: original control record read from the sealed record"
    ],
    "response": "Entry quarantined; auditor read the record instead",
    "outcome": "Control kept; writer agent reviewed",
@@ -9474,7 +9480,7 @@
    "day": "2026-12-05",
    "what": "A release put the current date and time into the system prompt. Every call wrote a new cache entry and none was read: hit rate fell from 0.81 to 0.03 and the agent's cost rose about 20%.",
    "caught_by": [
-    "tokenfuse: cache_write without cache_read on every call of the run (cache_write_unread alert)",
+    "tokenfuse: call records show cache_write_tokens on every call and cache_read_tokens at zero",
     "costcrew: ai-spend-watch flags the step on the AI desk"
    ],
    "fix": "Timestamp moved after the cached prefix on 2026-12-06; hit rate back to 0.80",

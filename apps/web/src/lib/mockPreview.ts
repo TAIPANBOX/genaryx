@@ -3127,7 +3127,7 @@ function mockAgentPolicyEvents(id: string): UiEvent[] {
     wardryxEvent(1, "policy_allow", "low", 5 * 60_000, { decision: "allow", policy_id: "deny-shell-exec", reason: "no denied tool requested" }),
   ];
   if (a.allowed.some((x) => x.includes("human") || x.includes("approval"))) {
-    out.unshift(wardryxEvent(2, "policy_hold", "medium", 3 * 60_000, { decision: "hold", reason: "estimated cost exceeds the human-approval threshold" }));
+    out.unshift(wardryxEvent(2, "approval_requested", "medium", 3 * 60_000, { decision: "hold", reason: "estimated cost exceeds the human-approval threshold" }));
   }
   return out;
 }
@@ -3585,20 +3585,20 @@ function makeEvent(): UiEvent {
     if (roll < 0.8) {
       return { ...base, source: "tokenfuse", type: "breaker_tripped", severity: "critical", run_id: PROTAGONIST_RUN_ID, data: { reason: "budget_exceeded", budget_usd: budgetUsd, spent_usd: spentUsd, detail: "circuit breaker tripped after repeated retries", policy_id: "default" }, raw: "" };
     }
-    return { ...base, source: "wardryx", type: "policy_hold", severity: "high", run_id: PROTAGONIST_RUN_ID, data: { decision: "hold", reason: "fanout beyond max sub-runs; holding for review" }, raw: "" };
+    return { ...base, source: "wardryx", type: "approval_requested", severity: "high", run_id: PROTAGONIST_RUN_ID, data: { decision: "hold", reason: "fanout beyond max sub-runs; holding for review" }, raw: "" };
   }
   if (a.id === PROTAGONIST_ID && state && state.phase === "climbing" && Math.random() < 0.35) {
-    return { ...base, source: "wardryx", type: "policy_hold", severity: "medium", run_id: PROTAGONIST_RUN_ID, data: { decision: "hold", reason: "estimated cost approaching per-run ceiling" }, raw: "" };
+    return { ...base, source: "wardryx", type: "approval_requested", severity: "medium", run_id: PROTAGONIST_RUN_ID, data: { decision: "hold", reason: "estimated cost approaching per-run ceiling" }, raw: "" };
   }
 
   const roll = Math.random();
   if (roll < 0.09) {
-    return { ...base, source: "wardryx", type: "policy_hold", severity: "medium", run_id: `${a.name}-live`, data: { decision: "hold", reason: "estimated cost exceeds human-approval threshold" }, raw: "" };
+    return { ...base, source: "wardryx", type: "approval_requested", severity: "medium", run_id: `${a.name}-live`, data: { decision: "hold", reason: "estimated cost exceeds human-approval threshold" }, raw: "" };
   }
   if (roll < 0.19) {
-    return { ...base, source: "tokenfuse", type: "cache_hit", severity: "info", run_id: `${a.name}-live`, data: { saved_usd: Number((Math.random() * 0.02).toFixed(4)) }, raw: "" };
+    return { ...base, source: "wardryx", type: "policy_allow", severity: "info", run_id: `${a.name}-live`, data: { saved_usd: Number((Math.random() * 0.02).toFixed(4)) }, raw: "" };
   }
-  return { ...base, source: "tokenfuse", type: "allow", severity: "low", run_id: `${a.name}-live`, data: { model: a.model, input_tokens: 3000 + Math.floor(Math.random() * 30000), output_tokens: 250 + Math.floor(Math.random() * 1800), cost_usd: Number((Math.random() * 0.06).toFixed(4)) }, raw: "" };
+  return { ...base, source: "wardryx", type: "policy_allow", severity: "low", run_id: `${a.name}-live`, data: { model: a.model, input_tokens: 3000 + Math.floor(Math.random() * 30000), output_tokens: 250 + Math.floor(Math.random() * 1800), cost_usd: Number((Math.random() * 0.06).toFixed(4)) }, raw: "" };
 }
 
 function seedEvents(n: number): UiEvent[] {
@@ -4892,8 +4892,6 @@ function bankRecord(root: string) {
 
 function bankEgress() {
   const rows: EgressRow[] = [];
-  const inj = bank.SCENARIO.injection;
-  rows.push({ ts: new Date(Date.parse(bank.at(inj.at)) + 2_200).toISOString(), agent_id: inj.agent, run_id: inj.run, outcome: "blocked", origin: "https://lendfast-partners.example", url_sha384: null, backend: null, enforcement: null, content_bytes: null, verdict: "deny_policy", reason: "not on the allowlist for this agent; nothing left the bank" });
   for (const e of bank.egressEvents()) {
     const d = e.data as { origin: string; detail: string };
     rows.push({ ts: e.ts, agent_id: e.agent_id, run_id: null, outcome: "blocked", origin: d.origin, url_sha384: null, backend: null, enforcement: null, content_bytes: null, verdict: "deny_policy", reason: d.detail });
@@ -5140,9 +5138,9 @@ function bankRemediations() {
     .filter((i) => ["credential_replay", "orphaned_identity", "scope_creep", "tool_poisoning", "prompt_injection"].includes(i.kind))
     .map((i) => ({
       identity: i.agent,
-      kind: i.kind === "credential_replay" ? "rotate_credential" : i.kind === "orphaned_identity" ? "reassign_owner" : i.kind === "tool_poisoning" ? "quarantine_tool" : i.kind === "scope_creep" ? "keep_read_only" : "narrow_delegation",
+      kind: i.kind === "credential_replay" ? "rotate_credential" : i.kind === "orphaned_identity" ? "reassign_owner" : i.kind === "tool_poisoning" ? "quarantine_tool" : i.kind === "scope_creep" ? "keep_read_only" : "deny_tool",
       explanation: `${i.id}: ${i.response}. ${i.outcome}.`,
-      code: i.kind === "prompt_injection" ? "vouchryx delegation narrow --ttl 30d" : i.kind === "credential_replay" ? "vouchryx credential rotate --dpop" : "idryx remediate --apply",
+      code: i.kind === "prompt_injection" ? "wardryx: PUT /v1/policies/lending-guardrail (deny_tool += send_email)" : i.kind === "credential_replay" ? "vouchryx: POST /v1/revoke (by subject)" : "idryx remediate --open-pr",
       created_at: bank.at(i.at),
     }));
 }
@@ -5507,7 +5505,7 @@ function bankIncidentStops(id: string) {
       const source = first.split(":")[0].split(" ")[0];
       return {
         ts: bank.at(i.at),
-        type_: i.kind === "loop" ? "run_killed" : "policy_hold",
+        type_: i.kind === "loop" ? "run_killed" : "approval_requested",
         source,
         actor: null as string | null,
         reason: `${i.id} ${i.kind.replace(/_/g, " ")}: ${first.split(":").slice(1).join(":").trim() || i.response}`,

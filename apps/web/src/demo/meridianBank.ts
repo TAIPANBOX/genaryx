@@ -661,26 +661,42 @@ function ev(id: number, ts: string, source: string, type: string, agent: string,
   };
 }
 
-/** The bus type a caught-by line maps to, from what the line says. */
-export function caughtType(service: string, text: string): string {
+/** Planes that write nothing to the shared bus: the record plane reads it,
+ * Felyx and the console view only. Their steps stay in the incident text. */
+const NO_BUS_SOURCE = new Set(["trailryx", "felyx", "genaryx"]);
+
+/** The bus type a caught-by line maps to, from what the line says. Every
+ * type returned is one its source writes per agent-passport SPEC 6.2; a line
+ * whose plane writes nothing to the bus (trailryx, the broker) maps to null
+ * and stays in the incident's text only. */
+export function caughtType(service: string, text: string): string | null {
   const t = text.toLowerCase();
-  if (service === "trailryx") return t.includes("original") ? "record_read" : "record_sealed";
-  if (service === "engram") return "memory_quarantined";
-  if (service === "mockryx") return "regression_replay";
-  if (service === "verdryx") return "quality_regressed";
-  if (service === "vouchryx") return t.includes("dpop") ? "dpop_mismatch" : "delegation_revoked";
-  if (service === "idryx") return t.includes("owner gone") ? "orphaned_identity" : t.includes("permission") ? "permission_check" : "identity_anomaly";
-  if (service === "scopyx") return t.includes("wrapped") ? "fetch_wrapped" : "egress_denied";
-  if (service === "wardryx") return /hold|held|needs a person/.test(t) ? "policy_hold" : "policy_deny";
-  if (service === "costcrew") return "anomaly_step";
-  if (/radar|drift/.test(t)) return "tool_definition_drift";
-  if (/broker|secret/.test(t)) return "secret_brokered";
-  if (t.includes("loop")) return "loop_detected";
+  if (service === "trailryx") return null;
+  if (service === "engram") return "memory_written";
+  if (service === "mockryx") return "sim_run";
+  if (service === "verdryx") return "quality_drift";
+  if (service === "vouchryx") return t.includes("dpop") ? "delegation_denied" : "delegation_revoked";
+  if (service === "idryx") return "identity_finding";
+  if (service === "scopyx") return /allowed|logged/.test(t) ? "web_fetch" : "web_blocked";
+  if (service === "wardryx") return /hold|held|needs a person/.test(t) ? "approval_requested" : "policy_deny";
+  if (service === "costcrew") return "spend_spike";
+  if (/radar|drift/.test(t)) return "mcp_drift";
+  if (/broker|secret/.test(t)) return null;
+  if (t.includes("loop")) return "sustained_loop";
   if (t.includes("cap")) return "breaker_tripped";
   if (t.includes("dlp")) return "dlp_block";
-  if (t.includes("cache_write")) return "cache_write_unread";
-  if (t.includes("taint")) return "taint_raised";
-  return "decision";
+  if (t.includes("taint_blocked") || t.includes("refused after tainted")) return "taint_block";
+  if (/taint|labelled/.test(t)) return "taint_raised";
+  return null;
+}
+
+/** The idryx detector behind an identity line (idryx README, detector table). */
+export function idryxDetector(text: string): string {
+  const t = text.toLowerCase();
+  if (t.includes("owner gone")) return "orphaned_nhi";
+  if (t.includes("permission")) return "least_privilege";
+  if (t.includes("tainted_agent")) return "tainted_agent";
+  return "shared_credential";
 }
 
 export function runIdForIncident(inc: BehaviourIncident): string {
@@ -700,14 +716,17 @@ export function incidentEvents(): BankEvent[] {
     const t0 = atMs(inc.at);
     const steps =
       inc.id === SCENARIO.injection.incident
-        ? SCENARIO.injection.steps.map((s) => ({ service: s.source, type: s.kind === "incident" ? "incident_opened" : s.kind, text: s.detail }))
+        ? SCENARIO.injection.steps
+            .filter((s) => !NO_BUS_SOURCE.has(s.source))
+            .map((s) => ({ service: s.source, type: s.kind as string | null, text: s.detail }))
         : inc.caught_by.map((line) => {
             const service = line.split(":")[0].split(" ")[0].trim();
             return { service, type: caughtType(service, line), text: line.slice(line.indexOf(":") + 1).trim() };
           });
     steps.forEach((s, k) => {
-      const severity = s.type === "record_sealed" || s.type === "explained" || s.type === "sealed" ? "low" : sev;
-      const offset = s.type === "explained" ? 8 * MIN + 48_000 : k * 1_100;
+      if (!s.type) return;
+      const severity = s.type === "alert_sent" ? "info" : sev;
+      const offset = k * 1_100;
       out.push(
         ev(base + k, new Date(t0 + offset).toISOString(), s.service, s.type, inc.agent, run, severity, {
           incident: inc.id,
@@ -715,22 +734,13 @@ export function incidentEvents(): BankEvent[] {
           input_from: inc.source,
           detail: s.text,
           ...(inc.id === SCENARIO.injection.incident && s.service === "tokenfuse" ? { document: SCENARIO.injection.document, labels: ["customer_document"] } : {}),
-          ...(s.service === "scopyx" && inc.id === SCENARIO.injection.incident ? { origin: "https://lendfast-partners.example", verdict: "deny_policy" } : {}),
+          ...(s.type === "taint_block" ? { tool: "send_email", capability: "network_egress", rule: "no-exec-after-untrusted", http_status: 403, error: "taint_blocked" } : {}),
+          ...(s.type === "identity_finding" ? { detector: idryxDetector(s.text) } : {}),
+          ...(s.type === "approval_requested" ? { tool: "loan_decision_write" } : {}),
           unit: scenarioAgent(inc.agent)?.unit ?? null,
         }),
       );
     });
-    if (inc.id !== SCENARIO.injection.incident) {
-      out.push(
-        ev(base + 15, new Date(t0 + steps.length * 1_100 + 4_000).toISOString(), "genaryx", "incident_opened", inc.agent, run, sev, {
-          incident: inc.id,
-          kind: inc.kind,
-          detail: inc.what,
-          response: inc.response,
-          outcome: inc.outcome,
-        }),
-      );
-    }
   });
   return out;
 }
@@ -742,7 +752,8 @@ export function storyEvents(): BankEvent[] {
   const an = SCENARIO.anomaly;
   const hero = HERO_ID;
   const out: BankEvent[] = [
-    ev(924_001, at(`${an.day}T06:00:00Z`), "costcrew", "anomaly_step", an.caused_by, null, "medium", {
+    ev(924_001, at(`${an.day}T06:00:00Z`), "costcrew", "spend_spike", an.caused_by, null, "medium", {
+      costcrew_type: "anomaly_detected",
       anomaly: an.id,
       desk: an.desk,
       service: an.service,
@@ -754,11 +765,11 @@ export function storyEvents(): BankEvent[] {
   ];
   const lc = SCENARIO.hero.lifecycle;
   const rep = lc.find((e) => e.kind === "report");
-  if (rep) out.push(ev(924_002, at(rep.ts), "verdryx", "weekly_report", hero, null, "low", { detail: rep.detail }));
+  if (rep) out.push(ev(924_002, at(rep.ts), "verdryx", "eval_run", hero, null, "info", { detail: rep.detail, cases: 4420, mean_score: 0.941 }));
   const del = lc.find((e) => e.kind === "delegated");
-  if (del) out.push(ev(924_003, at(del.ts), "vouchryx", "delegation_issued", hero, null, "low", { from: userUri(del.actor), detail: del.detail, ttl_days: 90 }));
+  if (del) out.push(ev(924_003, at(del.ts), "vouchryx", "delegation_issued", hero, null, "low", { from: userUri(del.actor), detail: del.detail, ttl_seconds: 300 }));
   const rev = lc.find((e) => e.kind === "reviewed");
-  if (rev) out.push(ev(924_004, at(rev.ts), "vouchryx", "delegation_narrowed", hero, null, "medium", { from: userUri(rev.actor), detail: rev.detail, ttl_days: 30, incident: SCENARIO.injection.incident }));
+  if (rev) out.push(ev(924_004, at(rev.ts), "wardryx", "policy_updated", hero, null, "medium", { actor: userUri(rev.actor), detail: rev.detail, policy: "lending-guardrail", change: "deny_tool += send_email", incident: SCENARIO.injection.incident }));
   const pol = lc.find((e) => e.kind === "policy");
   if (pol) out.push(ev(924_005, at(pol.ts), "wardryx", "policy_updated", hero, null, "low", { detail: pol.detail, actor: userUri(pol.actor) }));
   const kill = SCENARIO.felyx.sessions.find((s) => /kill/i.test(s.question));
@@ -779,15 +790,15 @@ export function storyEvents(): BankEvent[] {
   const cache = SCENARIO.caching_and_logging?.cache_incident;
   if (cache) {
     out.push(
-      ev(924_007, at(`${cache.day}T07:30:00Z`), "tokenfuse", "cache_write_unread", cache.agent, null, "high", {
+      ev(924_008, at(`${cache.day}T08:10:00Z`), "costcrew", "spend_spike", cache.agent, null, "medium", {
+        costcrew_type: "anomaly_detected",
         anomaly: cache.id,
         detail: cache.what,
         hit_rate_before: 0.81,
         hit_rate_now: 0.03,
         cost_usd: cache.cost_usd,
       }),
-      ev(924_008, at(`${cache.day}T08:10:00Z`), "costcrew", "anomaly_step", cache.agent, null, "medium", { anomaly: cache.id, detail: cache.caught_by[1] ?? cache.what }),
-      ev(924_009, new Date(atMs(`${cache.day}T07:30:00Z`) + DAY).toISOString(), "genaryx", "incident_resolved", cache.agent, null, "low", { anomaly: cache.id, detail: cache.fix }),
+      ev(924_009, new Date(atMs(`${cache.day}T07:30:00Z`) + DAY).toISOString(), "costcrew", "anomaly_explained", cache.agent, null, "low", { anomaly: cache.id, detail: cache.fix }),
     );
   }
   const drift = SCENARIO.behaviour_incidents.find((i) => i.kind === "quality_drift");
@@ -822,7 +833,7 @@ export function storyEvents(): BankEvent[] {
   return out;
 }
 
-/** The two other agents behind Felyx's "3 agents, 7 attempts" this week. */
+/** The two other agents behind Felyx's "2 agents, 6 attempts" this week. */
 export function egressAttemptAgents(): { agent: string; attempts: number }[] {
   const picks = SCENARIO.agents
     .filter((a) => a.id !== HERO_ID && a.held_or_denied.some((d) => /external|outside|send/.test(d)))
@@ -838,7 +849,7 @@ export function egressEvents(): BankEvent[] {
     for (let k = 0; k < attempts; k++) {
       const ts = new Date(asOf - (1 + pseudo(`${agent}:${k}`) * 4.5) * DAY).toISOString();
       out.push(
-        ev(924_100 + i * 10 + k, ts, "scopyx", "egress_denied", agent, null, "medium", {
+        ev(924_100 + i * 10 + k, ts, "scopyx", "web_blocked", agent, null, "high", {
           origin: i === 0 ? "https://paste.external-notes.example" : "https://upload.file-share.example",
           verdict: "deny_policy",
           detail: "destination is not on the allowlist for this agent",
@@ -1024,7 +1035,7 @@ export function felyxReading(incidentId: string): string | null {
       `Caught by ${inc.caught_by.join("; ")}.`,
       `Response: ${inc.response}. Outcome: ${inc.outcome}.`,
       a ? `Owner ${personName(a.owner)}, unit ${unitOf(a.unit)?.label ?? a.unit}, cost centre ${unitOf(a.unit)?.cost_centre ?? "-"}.` : "",
-      inc.id === SCENARIO.injection.incident ? "Recommended: narrow the delegation from 90 to 30 days. Nothing is applied until a person signs it." : "Nothing is applied until a person signs it.",
+      inc.id === SCENARIO.injection.incident ? "Recommended: add send_email to deny_tool in the lending policy. Nothing is applied until a person signs it." : "Nothing is applied until a person signs it.",
     ]
       .filter(Boolean)
       .join(" ");
