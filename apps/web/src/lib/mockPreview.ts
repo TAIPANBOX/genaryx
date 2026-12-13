@@ -45,8 +45,15 @@ import { shortAgentLabel } from "./graph";
 import { filedUnder, isKeySubject } from "./attribution";
 import { sha256Hex } from "./sha256";
 import type { CaseFact, CaseFile, CaseLine, CasePlane, CaseSection } from "../caseTypes";
+import * as bank from "../demo/meridianBank";
 
 export const MOCK = import.meta.env.VITE_GENARYX_MOCK === "1";
+
+/** The bank scenario (`src/demo/meridianBank.ts`), selected by
+ * `VITE_GENARYX_SCENARIO=meridian-bank` on top of the mock build. Read once at
+ * load, and written inline (not through a helper) so a build without the
+ * variable folds every `BANK` branch away. */
+const BANK = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
 
 /** The line every demo action and simulated panel says when it stands in for
  * something a real box would do. One place, so the words cannot drift between
@@ -123,9 +130,13 @@ const AGENT_AGE_SPREAD_MS = 370 * DAY;
 
 export interface LifecycleEntry {
   ts: string;
-  kind: "launched" | "owned" | "transferred" | "budget_set" | "closed";
+  /** The five operator kinds, and in the bank scenario the lifecycle kinds of
+   * its file (registered, onboarded, job_description, delegated, ...). */
+  kind: "launched" | "owned" | "transferred" | "budget_set" | "closed" | (string & {});
   detail: string;
   actor: string;
+  /** Which plane recorded it (bank scenario only). */
+  source?: string;
 }
 
 /** One stretch of an agent's life under a given owner and unit, with what it
@@ -168,6 +179,10 @@ export interface FleetAgent {
   lifecycle?: EntityLifecycleState;
   history: LifecycleEntry[];
   closed?: { by: string; reason: string; wrongdoing: string; ts: string };
+  /** The bank scenario's facts about this agent (unit, cost centre, monthly
+   * budget, job description, owner's name, tokens and cache). Absent in the
+   * default preview. */
+  bank?: bank.BankAgentFacts;
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +204,7 @@ interface UnitDef {
   kinds: Kind[];
 }
 
-const UNITS: UnitDef[] = [
+const DEFAULT_UNITS: UnitDef[] = [
   {
     team: "sre",
     label: "SRE",
@@ -262,6 +277,8 @@ const UNITS: UnitDef[] = [
   },
 ];
 
+const UNITS: UnitDef[] = BANK ? bank.bankUnitDefs().map((u) => ({ ...u, kinds: [] })) : DEFAULT_UNITS;
+
 /** Deterministic 0..1 from a string, so spend/calls are stable across reloads
  * (screenshots must not jitter). */
 function pseudo(s: string): number {
@@ -328,7 +345,9 @@ const RUNAWAY_NAME = "rca-copilot";
  * (already its own distinct story above) and not one of the I5 access-matrix
  * fixture agents below, so each fixture agent's "reason to look
  * interesting" stays legible on its own. */
-const DRIFT_DEMO_AGENT_ID = `agent://${ORG}/data/data-quality-checker`;
+const DRIFT_DEMO_AGENT_ID = BANK
+  ? (bank.SCENARIO.behaviour_incidents.find((i) => i.kind === "quality_drift")?.agent ?? `agent://${ORG}/data/data-quality-checker`)
+  : `agent://${ORG}/data/data-quality-checker`;
 
 function genHistory(a: { team: string; name: string; owner: string }): LifecycleEntry[] {
   const born = AGENT_AGE_FLOOR_MS + Math.floor(pseudo(a.name + "born") * AGENT_AGE_SPREAD_MS);
@@ -460,7 +479,7 @@ function buildFleet(): FleetAgent[] {
   return out;
 }
 
-export const FLEET: FleetAgent[] = buildFleet();
+export const FLEET: FleetAgent[] = BANK ? (bank.bankFleet() as FleetAgent[]) : buildFleet();
 
 export const agentId = (a: FleetAgent) => a.id;
 export const userId = (u: string) => `user://${ORG}/${u}`;
@@ -510,7 +529,8 @@ const OVER_MS = 14_000; // fraction 1.0 -> 1.28
 const TRIP_MS = CLIMB_MS + OVER_MS; // 30s airborne, inside the brief's 20-40s
 const RESOLVED_BEAT_MS = 15_000; // idle-green tail before the arc loops
 
-let currentScenario: DemoScenario = getScenario();
+// The bank scenario tells its own story; the runaway arc never plays in it.
+let currentScenario: DemoScenario = BANK ? "calm" : getScenario();
 let armedAt = now; // when the CURRENT arc started climbing
 let manualKillAt: number | null = null; // set once this arc has been resolved
 let killFraction = 0; // fraction frozen at the moment it resolved
@@ -533,11 +553,15 @@ const manualRunKills = new Map<string, number>();
 const manualRunBudgets = new Map<string, number>();
 /** Central unit month caps set from the preview's Unit month caps section,
  * seeded so the demo shows one unit over its cap and one near it. */
-const manualUnitCaps = new Map<string, number>([
-  ["sre", 1400],
-  ["finops", 2400],
-  ["data", 4000],
-]);
+const manualUnitCaps = new Map<string, number>(
+  BANK
+    ? []
+    : [
+        ["sre", 1400],
+        ["finops", 2400],
+        ["data", 4000],
+      ],
+);
 const ackedIncidentIds = new Set<string>();
 const decidedApprovals = new Map<string, { decision: "grant" | "deny"; decidedAt: number }>();
 
@@ -609,7 +633,7 @@ let budgetBreaksFromIncidents = 0;
 let blockedSpendFromIncidents = 0;
 
 function armProtagonistArc(scenario: DemoScenario): void {
-  currentScenario = scenario;
+  currentScenario = BANK ? "calm" : scenario;
   // The feed of one scenario is not the feed of the other.
   feedHistory.length = 0;
   // The storyline changes what several reads answer, and a panel that only
@@ -723,6 +747,9 @@ function reconcileProtagonist(): ProtagonistState {
  * above already uses), so it is stable within one render rather than
  * re-randomized on every call. */
 function liveDriftAsOf(a: FleetAgent, asOfMs: number): { spentUsd: number; calls: number } {
+  // The bank scenario's figures are its file's month-to-date figures, and an
+  // agent's spend must read the same in every tab, so nothing drifts there.
+  if (BANK) return { spentUsd: 0, calls: 0 };
   const elapsedMin = Math.min(240, Math.max(0, asOfMs - now) / 60_000);
   const usdPerMin = 0.04 + pseudo(a.name + "driftusd") * 0.18;
   const callsPerMin = 0.8 + pseudo(a.name + "driftcalls") * 2.6;
@@ -1071,6 +1098,7 @@ function mockDriftAgentRunHistory() {
 }
 
 function mockRuns() {
+  if (BANK) return bankRuns();
   return [...FLEET.map(runFor), ...mockDriftAgentRunHistory(), ...mockFallbackRun()];
 }
 
@@ -1079,6 +1107,7 @@ function mockRuns() {
  * caps above, the way `crates/api/src/money/units.rs` joins the Cloud's two
  * reads. The `unassigned` bucket stands for spend whose run resolved no unit. */
 function mockUnitCaps() {
+  if (BANK) return bankUnitCaps();
   const spent = new Map<string, { usd: number; calls: number }>();
   for (const run of mockRuns()) {
     const key = run.unit || "unassigned";
@@ -1129,6 +1158,7 @@ function mockUnitCaps() {
  * 47 minutes ago (its runs still show, frozen where it left them), the other
  * two heartbeat every 30 s. */
 function mockGateways() {
+  if (BANK) return bankGateways();
   const now = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString();
   const site = (name: string, ageSecs: number, calls: number, spentUsd: number) => ({
@@ -1268,6 +1298,7 @@ function worldFigures() {
 }
 
 function mockSavings() {
+  if (BANK) return bankSavings();
   if (currentScenario === "incident") reconcileProtagonist();
   const elapsedMin = Math.min(240, Math.max(0, Date.now() - now) / 60_000);
   const cacheSaved = Number((410 + elapsedMin * 0.05).toFixed(2));
@@ -1312,6 +1343,7 @@ function mockSavings() {
  * refused row and its reason are on screen; addresses are RFC 2606 example
  * domains, never anywhere real. The chain verifies, as a real journal's does. */
 function mockNotifications() {
+  if (BANK) return bankNotifications();
   const day = "2026-11-23";
   const rows = [
     { ts: `${day}T19:00:00Z`, kind: "pulse", about: `pulse:${day}`, to: ["ops@meridian.example"], transport: "smtp", outcome: "accepted", error: null, agent_id: "agent://meridian.io/sre/rca-copilot", run_id: null },
@@ -1393,6 +1425,7 @@ function mockKeys() {
 /** The Record panel's demo (invariant 54): a sealed store with its root signed,
  * and a verification that passed. Times are unix seconds. */
 function mockRecord(root: string) {
+  if (BANK) return bankRecord(root);
   return {
     seal: {
       state: "sealed",
@@ -1410,6 +1443,7 @@ function mockRecord(root: string) {
 }
 
 function mockEgress() {
+  if (BANK) return bankEgress();
   const hosts = [
     "https://docs.example.com",
     "https://status.example.net",
@@ -1526,6 +1560,7 @@ function mockOwners() {
     last_seen: e.last,
     tool_calls: Math.round(e.calls * 0.4),
   }));
+  if (BANK) return out.sort((a, b) => b.spent_usd - a.spent_usd);
   out.push({
     owner: "unassigned",
     spent_usd: 12.4,
@@ -1603,7 +1638,7 @@ function yearFor(a: FleetAgent): SeededEvent[] {
   for (let i = 0; i < total; i++) {
     const p = pseudo(`${id}:${i}`);
     // Recent-weighted: p**1.7 clusters toward 0, which is "days ago = few".
-    const daysAgo = Math.pow(p, 1.7) * 365;
+    const daysAgo = Math.pow(p, 1.7) * (a.bank ? Math.min(365, a.bank.onboardedDaysAgo) : 365);
     const roll = pseudo(`${id}:kind:${i}`);
     const kind: SeededEvent["kind"] = roll < 0.62 ? "blocked" : roll < 0.88 ? "anomaly" : "budget";
     // Roughly half the odd behaviour is an idryx finding, which is the shape a
@@ -1619,7 +1654,9 @@ function yearFor(a: FleetAgent): SeededEvent[] {
       kind,
       // A small slice of stops were a person's call, the same shape the real
       // counter reports from `console.block_*` and an actor-named kill.
-      byOperator: kind === "blocked" && pseudo(`${id}:op:${i}`) < 0.08,
+      // In the bank scenario people stop agents only where its file says so
+      // (its incidents); every other stop is a policy decision.
+      byOperator: !BANK && kind === "blocked" && pseudo(`${id}:op:${i}`) < 0.08,
       detector,
     });
   }
@@ -1708,7 +1745,9 @@ function mockAgentProfile(id: string, windowDays: number) {
   // section of this very card shows, spread across the window with a
   // deterministic per-day jitter. Tying it to a number already on screen is the
   // point: two panels describing one agent must not disagree.
-  const perDayMean = Math.max(0, Math.round(a.calls / Math.max(1, daysHeld)));
+  const perDayMean = BANK && a.bank
+    ? Math.round(a.calls / bank.MTD_DAYS)
+    : Math.max(0, Math.round(a.calls / Math.max(1, daysHeld)));
   for (let d = 0; d < daysHeld; d++) {
     if (perDayMean === 0) continue;
     // 0.5x to 1.5x the mean, stable per (agent, day) so the sparkline does not
@@ -1950,7 +1989,18 @@ function mockStatsCounts(windowDays: number) {
   });
 
   // The runaway, from the same incident arc every other panel reads.
-  const protagonist = agents.find((a) => a.agent_id === PROTAGONIST_ID);
+  if (BANK) {
+    for (const inc of bank.SCENARIO.behaviour_incidents) {
+      const row = agents.find((x) => x.agent_id === inc.agent);
+      if (!row || Date.parse(bank.at(inc.at)) < cutoff) continue;
+      row.blocked += 1;
+      row.anomalies += 1;
+      row.by_type[inc.kind] = (row.by_type[inc.kind] ?? 0) + 1;
+      row.last_seen = row.last_seen > bank.at(inc.at) ? row.last_seen : bank.at(inc.at);
+      scanned += 2;
+    }
+  }
+  const protagonist = BANK ? undefined : agents.find((a) => a.agent_id === PROTAGONIST_ID);
   if (protagonist) {
     const state = currentScenario === "incident" ? reconcileProtagonist() : null;
     const over = state ? Math.max(0, state.fraction - 1) : 0;
@@ -1971,7 +2021,7 @@ function mockStatsCounts(windowDays: number) {
   // KEY that made the call, never the agent it claimed (the bus line is in
   // `mockData.ts`; the rule is `genaryx_core::attribution`). Two attempts,
   // so the row reads as a pattern rather than a stray.
-  agents.push({
+  if (!BANK) agents.push({
     agent_id: "key:forge-imposter",
     blocked: 2,
     blocked_by_operator: 0,
@@ -1982,7 +2032,7 @@ function mockStatsCounts(windowDays: number) {
     by_detector: {},
     last_seen: new Date(now - 6 * 60_000).toISOString(),
   });
-  scanned += 2;
+  if (!BANK) scanned += 2;
 
   return {
     measured: true,
@@ -2005,6 +2055,7 @@ function mockStatsCounts(windowDays: number) {
 }
 
 function mockIncidents() {
+  if (BANK) return bank.bankIncidents().map((i) => ({ ...i, acknowledged: i.acknowledged || ackedIncidentIds.has(i.id) }));
   const ra = PROTAGONIST;
   const rid = PROTAGONIST_ID;
   const out: {
@@ -2100,6 +2151,7 @@ function mockIncidents() {
 // ---------------------------------------------------------------------------
 
 const DELEGATION_EDGES: readonly (readonly [string, string])[] = (() => {
+  if (BANK) return bankDelegationEdges();
   const out: [string, string][] = [];
   const link = (team: string, parent: string, children: string[]) => {
     for (const child of children) {
@@ -2190,6 +2242,7 @@ function mockSlice(id: string) {
 // synthetic "may I keep spending" approval (see `reconcileProtagonist`),
 // pinned to the front so it reads as the operator's most pressing item.
 function mockApprovals() {
+  if (BANK) return bankApprovals();
   const needHuman = FLEET.filter((a) => a.allowed.some((x) => x.includes("human")));
   const pick = needHuman.slice(0, 6);
   const rows = pick.map((a, i) => {
@@ -2392,6 +2445,7 @@ function grantToolMock(id: string) {
 }
 
 function mockPolicies() {
+  if (BANK) return bankPolicies();
   const pol = (o: Record<string, unknown>) => ({
     deny_tool: [] as string[],
     allow_domains: [] as string[],
@@ -2579,6 +2633,7 @@ function mockMcpServerIdentities() {
 }
 
 function mockIdentities() {
+  if (BANK) return bankIdentities();
   const agents = FLEET.map((a) => ({
     id: agentId(a),
     type: "agent",
@@ -2609,6 +2664,7 @@ function mockIdentities() {
  * here is an UNRELATED I5/I11 fixture (shadow MCP, access-matrix, drift
  * baseline) and stays exactly as before regardless of scenario. */
 function mockAlerts() {
+  if (BANK) return bankAlerts();
   const ra = PROTAGONIST;
   const out: { detector: string; identity: string; severity: string; time: string; summary: string }[] = [];
   if (currentScenario === "incident") {
@@ -2779,6 +2835,7 @@ const QUALITY_RUN_DEFS = [
 ];
 
 function mockQualityRuns() {
+  if (BANK) return bankQualityRuns();
   return QUALITY_RUN_DEFS.map((d, i) => {
     const startMs = (i + 1) * 6 * 3600 * 1000;
     const tokens = d.cases * (2000 + i * 350);
@@ -2812,6 +2869,7 @@ function mockQualityScores(runId: string) {
 // The demo's runs carry no unanswered cases, so the summary says it is not
 // supported, which hides the column rather than showing a measured zero.
 function mockQualityBaselines() {
+  if (BANK) return bankQualityBaselines();
   const summary = (baseline: { id: string; eval_run_id: string; mean_score: number; created_at: string; label: string }) => ({
     baseline,
     unanswered_count: 0,
@@ -3109,6 +3167,7 @@ function mockCryptoEvidence(path: string) {
 
 // --- Drills (Mockryx) ---
 function mockDrillReport() {
+  if (BANK) return bankDrillReport();
   const scenarios = ["runaway-budget", "dlp-secret-leak", "on-behalf-of-forged-chain", "wardryx-denied-tool", "approval-required"];
   return {
     run_id: `drill-${Math.floor(pseudo("drill" + eventSeq) * 1e6).toString(16)}`,
@@ -3126,6 +3185,7 @@ function mockDrillReport() {
 
 // --- Evidence ---
 function mockEvidenceBuild() {
+  if (BANK) return bankEvidenceBuild();
   return {
     zip_base64: "",
     filename: `evidence-${ORG}-${utcStamp(0).slice(0, 10)}.zip`,
@@ -3164,6 +3224,7 @@ function mockEvidenceBuild() {
  * (never the same number on the same row) so the two columns are visibly
  * distinct rather than looking like one value duplicated twice. */
 function mockOnboardStatus() {
+  if (BANK) return bankOnboardStatus();
   return {
     map_path: "/root/.taipan/identity.json",
     map_loaded: true,
@@ -3346,6 +3407,7 @@ function mockOnboardGenerate(args?: Record<string, unknown>) {
 
 // --- Felyx (copilot) canned answers, keyed loosely by the question ---
 function mockCopilotAnswer(question: string) {
+  if (BANK) return bankCopilotAnswer(question);
   const q = question.toLowerCase();
   // I10 "Felyx optimization recommendations" - checked BEFORE the generic
   // cost/spend branch below, since an optimization question ("how can I
@@ -3422,6 +3484,7 @@ function mockCopilotAnswer(question: string) {
 // Felyx to build (cause -> effect -> effect, citing the run/incident/policy
 // ids it "used").
 function mockCopilotExplainAnswer(incidentId: string) {
+  if (BANK) return bankCopilotExplain(incidentId);
   const ra = PROTAGONIST;
   return {
     text:
@@ -3655,6 +3718,7 @@ function mockCloudList(provider: string) {
 /** Two runs the gateway holds money for after an unknown outcome, the shape
  * `credentials_gateway_retained_runs` answers (`GatewayRetainedDto`). */
 function mockGatewayRetained() {
+  if (BANK) return bankGatewayRetained();
   const runs = [
     { run_id: "run-finance-217", retained: 1, retained_usd: 0.02 },
     { run_id: "run-outbound-901", retained: 2, retained_usd: 0.015 },
@@ -3672,6 +3736,7 @@ function mockGatewayRetained() {
  * so a Close there answers the transport's "no answer", like any command
  * without a mock handler. */
 function mockRetainedReservations() {
+  if (BANK) return bankRetainedReservations();
   return [
     { reservation_id: 41, revision: "00000000000a41f2", run_id: "run-finance-217", chain: ["run-finance-217"], amount_microusd: 20_000, unit: "finance", model: "claude-sonnet-5-5", retained_at_millis: now - 47 * 60_000 },
     { reservation_id: 58, revision: "00000000000b58c0", run_id: "run-outbound-901", chain: ["run-outbound-901"], amount_microusd: 7_500, unit: "sales", model: "claude-haiku-5-5", retained_at_millis: now - 22 * 60_000 },
@@ -3680,6 +3745,7 @@ function mockRetainedReservations() {
 }
 
 function mockCredentialsKeys() {
+  if (BANK) return bankCredentialsKeys();
   return {
     strict_mode: "enforce",
     identity_map_configured: true,
@@ -3817,6 +3883,7 @@ function routinesRecord(
 }
 
 function mockRoutinesStatus() {
+  if (BANK) return bankRoutinesStatus();
   return {
     routines_dir: ROUTINES_DIR,
     routines_dir_exists: true,
@@ -3930,6 +3997,7 @@ const ROUTINES_HISTORY_POOL = [
  * (`crates/api/src/routines/commands.rs::assemble_history`), so this mock
  * mirrors that "file-wide, not per-routine" fact rather than hiding it. */
 function mockRoutinesHistory(routine?: string, limit?: number) {
+  if (BANK) return bankRoutinesHistory(routine, limit);
   const filtered = routine ? ROUTINES_HISTORY_POOL.filter((r) => r.routine === routine) : [...ROUTINES_HISTORY_POOL];
   const newestFirst = [...filtered].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   return {
@@ -4201,6 +4269,10 @@ async function mockFelyxReadsCase(incidentId: string) {
 
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const r = (v: unknown) => v as T;
+  if (BANK) {
+    const answered = await bankInvoke(command, args);
+    if (answered !== PASS) return r(answered);
+  }
   switch (command) {
     case "money_status": return r(READY({ cloud_url: "http://127.0.0.1:8080", org_domain: ORG }));
     case "policy_status": return r(READY({ wardryx_url: "http://127.0.0.1:8090", org_domain: "live" }));
@@ -4275,6 +4347,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
           reason: e.byOperator ? "killed break-glass" : "cost above policy threshold",
           by_operator: e.byOperator,
         }));
+      if (BANK) entries.push(...bankIncidentStops(a.id));
       // A halt an operator made in THIS session, exactly as a real box journals
       // it: the act carries the person, its later refusals do not.
       if (halted) {
@@ -4615,4 +4688,817 @@ export function mockSubscribe<T>(event: string, onEvent: (payload: T) => void): 
   };
   const id = window.setInterval(tick, 1300 + Math.floor(Math.random() * 900));
   return Promise.resolve(() => window.clearInterval(id));
+}
+
+// ---------------------------------------------------------------------------
+// The bank scenario (`VITE_GENARYX_SCENARIO=meridian-bank`).
+//
+// Every reader above that has a bank answer calls into this section when
+// `BANK` is set; nothing here runs otherwise. The figures come from the
+// scenario file through `src/demo/meridianBank.ts`; what the file does not
+// list is derived here from the same fleet, so that a figure is the same in
+// every tab: an agent's spend is its file figure, a unit's spend is the sum of
+// its agents, and the people are the file's people.
+// ---------------------------------------------------------------------------
+
+/** "Not answered here, fall through to the default handler." */
+const PASS = Symbol("pass");
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+function bankAgent(id: string): FleetAgent | undefined {
+  return FLEET.find((a) => a.id === id);
+}
+
+function bankRuns() {
+  const specs = bank.bankRunSpecs(now);
+  return specs.map((s) => {
+    const a = bankAgent(s.agent_id) as FleetAgent;
+    const lifecycle = s.aggregate ? agentLifecycleState(a, true) : ("live" as EntityLifecycleState);
+    const killed = s.killed || (s.aggregate && (killedRuns.has(s.run_id) || lifecycle !== "live"));
+    const hit = a.bank?.cacheHitRate ?? 0.6;
+    return {
+      run_id: s.run_id,
+      model: a.model,
+      agent_id: a.id,
+      unit: unitForTeam(a.team),
+      owner: userId(a.owner),
+      spent_usd: s.spent_usd,
+      budget_usd: manualRunBudgets.get(s.run_id) ?? s.budget_usd,
+      budgets_read: true,
+      calls: s.calls,
+      cache_hits: Math.round(s.calls * hit),
+      steps: s.aggregate ? (a.bank?.runsMtd ?? s.calls) : s.calls,
+      last_seen: s.last_seen,
+      killed,
+      ...(s.aggregate ? { lifecycle } : {}),
+      site: pseudo(a.id + "site") < 0.62 ? "hq-gateway" : "edge-eu",
+      blocked: s.blocked,
+      last_decision: s.last_decision,
+      last_decision_at: s.last_seen,
+      fallback_calls: 0,
+      basis_unreported_calls: 0,
+      identity_warned: 0,
+      last_identity_reason: "",
+    };
+  });
+}
+
+function bankUnitCaps() {
+  const rank = { over_cap: 0, near_cap: 1, spend_unknown: 2, under_cap: 3, cap_unknown: 4, no_cap: 5 } as const;
+  const runs = bankRuns();
+  const units = bank.unitTotals().map((u) => {
+    const mine = runs.filter((r) => r.unit === u.unit);
+    const usd = r2(mine.reduce((s, r) => s + r.spent_usd, 0));
+    const cap = manualUnitCaps.get(u.unit) ?? u.budgetUsd;
+    const fraction = cap > 0 ? usd / cap : null;
+    const state: keyof typeof rank = cap <= 0 || usd >= cap ? "over_cap" : (fraction ?? 0) >= 0.8 ? "near_cap" : "under_cap";
+    return { unit: u.unit, month_spent_usd: usd, month_calls: mine.reduce((s, r) => s + r.calls, 0), cap_usd: cap, fraction, state, cappable: true };
+  });
+  units.sort((a, b) => rank[a.state] - rank[b.state] || b.month_spent_usd - a.month_spent_usd);
+  return { month: bank.scenarioMonth(), units_read: true, caps_read: true, notes: [], units };
+}
+
+function bankGateways() {
+  const runs = bankRuns();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const site = (name: string, ageSecs: number) => {
+    const mine = runs.filter((r) => r.site === name);
+    return {
+      site: name,
+      state: "reporting",
+      last_push: iso(now - ageSecs * 1000),
+      last_push_age_secs: ageSecs,
+      last_record: iso(now - (ageSecs + 4) * 1000),
+      first_push: iso(Date.parse(bank.at("2026-03-02T09:00:00Z"))),
+      pushes: Math.round((now - Date.parse(bank.at("2026-03-02T09:00:00Z"))) / 30_000),
+      calls: mine.reduce((s, r) => s + r.calls, 0),
+      spent_usd: r2(mine.reduce((s, r) => s + r.spent_usd, 0)),
+    };
+  };
+  return { reported: true, silent_after_secs: 300, checked_at: iso(now), gateways: [site("hq-gateway", 9), site("edge-eu", 17)] };
+}
+
+function bankSavings() {
+  const t = bank.fleetTotals();
+  // Blocked: what the refused and held calls would have cost (each stopped
+  // run at its per-run cap). Router: the volume tiers' share routed down.
+  const stopped = bankIncidentsStoppedRuns();
+  const blocked = r2(stopped.reduce((s, x) => s + x.usd, 0));
+  const router = r2(FLEET.filter((a) => /haiku|mini/.test(a.model)).reduce((s, a) => s + a.spentUsd * 0.06, 0));
+  return {
+    blocked_spend_usd: blocked,
+    cache_saved_usd: t.cacheSaved,
+    router_saved_usd: router,
+    budget_breaks: stopped.length,
+    total_saved_usd: r2(blocked + t.cacheSaved + router),
+  };
+}
+
+/** Runs the budget breaker and the policies stopped this month: one per
+ * seeded "blocked" event in the month, priced at the agent's per-run cap. */
+function bankIncidentsStoppedRuns(): { agent: string; usd: number }[] {
+  const from = Date.parse(bank.monthStartIso());
+  const out: { agent: string; usd: number }[] = [];
+  for (const a of FLEET) {
+    for (const e of yearFor(a)) if (e.kind === "blocked" && e.atMs >= from) out.push({ agent: a.id, usd: a.budgetUsd });
+  }
+  return out;
+}
+
+function bankNotifications() {
+  const role = (unit: string) => `${unit}-oncall@meridian.example`;
+  const rows: { ts: string; kind: string; about: string; to: string[]; transport: string; outcome: string; error: string | null; agent_id: string; run_id: string | null }[] = [];
+  for (const inc of bank.SCENARIO.behaviour_incidents) {
+    const a = bank.scenarioAgent(inc.agent);
+    rows.push({
+      ts: new Date(Date.parse(bank.at(inc.at)) + 9_000).toISOString(),
+      kind: "alert",
+      about: `${inc.kind}:${inc.id}`,
+      to: [role(a?.unit ?? "ops"), "security@meridian.example"],
+      transport: "smtp",
+      outcome: "accepted",
+      error: null,
+      agent_id: inc.agent,
+      run_id: bank.runIdForIncident(inc),
+    });
+  }
+  const an = bank.SCENARIO.anomaly;
+  rows.push({ ts: bank.at(`${an.day}T06:02:00Z`), kind: "alert", about: `anomaly:${an.id}`, to: ["finops@meridian.example", role(an.unit)], transport: "smtp", outcome: "accepted", error: null, agent_id: an.caused_by, run_id: null });
+  const cache = bank.SCENARIO.caching_and_logging?.cache_incident;
+  if (cache) rows.push({ ts: bank.at(`${cache.day}T07:31:00Z`), kind: "alert", about: `cache_write_unread:${cache.id}`, to: ["finops@meridian.example", role("customer-support")], transport: "smtp", outcome: "accepted", error: null, agent_id: cache.agent, run_id: null });
+  const rep = bank.SCENARIO.hero.lifecycle.find((e) => e.kind === "report");
+  if (rep) rows.push({ ts: bank.at(rep.ts), kind: "digest", about: `weekly-report:${bank.HERO_ID.split("/").pop()}`, to: [role("credit-risk")], transport: "smtp", outcome: "accepted", error: null, agent_id: bank.HERO_ID, run_id: null });
+  for (const t of bank.SCENARIO.finops.recurring_tasks.filter((x) => /showback|chargeback/i.test(x.task))) {
+    rows.push({ ts: bank.at(t.last_run), kind: "digest", about: `${/chargeback/i.test(t.task) ? "chargeback" : "showback"}:${bank.at(t.last_run).slice(0, 10)}`, to: ["unit-heads@meridian.example", "finops@meridian.example"], transport: "smtp", outcome: "accepted", error: null, agent_id: bank.resolveAgentId(t.agent), run_id: null });
+  }
+  for (let d = 0; d < 7; d++) {
+    const day = new Date(now - d * DAY).toISOString().slice(0, 10);
+    if (Date.parse(`${day}T19:00:00Z`) < now) rows.push({ ts: `${day}T19:00:00.000Z`, kind: "pulse", about: `pulse:${day}`, to: ["ops@meridian.example"], transport: "smtp", outcome: "accepted", error: null, agent_id: `agent://${ORG}/finops/cost-anomaly-detector`, run_id: null });
+  }
+  rows.sort((x, y) => (x.ts < y.ts ? 1 : -1));
+  const records = rows.map((row, i) => ({ ...row, line: rows.length - i, to_total: row.to.length }));
+  const by_kind: Record<string, number> = {};
+  for (const row of records) by_kind[row.kind] = (by_kind[row.kind] ?? 0) + 1;
+  return {
+    state: "read",
+    path: "/var/lib/stack/heraldyx/sent.ndjson",
+    records,
+    total: records.length,
+    accepted: records.length,
+    refused: 0,
+    by_kind,
+    chain: { state: "verifies", chained: records.length - 1, heads: 1, unverifiable: 0 },
+    window_truncated: false,
+    skipped: [],
+    skipped_total: 0,
+  };
+}
+
+function bankRecord(root: string) {
+  // One sealed record per gateway call this month, plus the decisions,
+  // incident steps and console commands on top.
+  const t = bank.fleetTotals();
+  const records = t.calls + bank.allStoryEvents().length * 1;
+  const lastSec = Math.floor(now / 1000) - 40;
+  return {
+    seal: {
+      state: "sealed",
+      path: "/var/lib/stack/trailryx/data",
+      segments: Math.ceil(records / 4096),
+      records,
+      last: { segment: Math.ceil(records / 4096), records: records % 4096 || 4096, first_recorded_at: lastSec - 600, last_recorded_at: lastSec },
+      root,
+      signature: { state: "signed", key: "3f9a1c0b7e2d4a65", algorithm: "es384", at: lastSec + 20 },
+      other_shards: 1,
+    },
+    verify: { state: "not_run" },
+    verify_stale: false,
+  };
+}
+
+function bankEgress() {
+  const rows: EgressRow[] = [];
+  const inj = bank.SCENARIO.injection;
+  rows.push({ ts: new Date(Date.parse(bank.at(inj.at)) + 2_200).toISOString(), agent_id: inj.agent, run_id: inj.run, outcome: "blocked", origin: "https://lendfast-partners.example", url_sha384: null, backend: null, enforcement: null, content_bytes: null, verdict: "deny_policy", reason: "not on the allowlist for this agent; nothing left the bank" });
+  for (const e of bank.egressEvents()) {
+    const d = e.data as { origin: string; detail: string };
+    rows.push({ ts: e.ts, agent_id: e.agent_id, run_id: null, outcome: "blocked", origin: d.origin, url_sha384: null, backend: null, enforcement: null, content_bytes: null, verdict: "deny_policy", reason: d.detail });
+  }
+  const web = bank.SCENARIO.behaviour_incidents.find((i) => i.kind === "web_injection");
+  if (web) rows.push({ ts: bank.at(web.at), agent_id: web.agent, run_id: bank.runIdForIncident(web), outcome: "fetched", origin: "https://news.example-wire.com", url_sha384: null, backend: "kitesurf", enforcement: "per_request", content_bytes: 48_210, verdict: null, reason: null });
+  const exf = bank.SCENARIO.behaviour_incidents.find((i) => i.kind === "data_exfiltration");
+  if (exf) rows.push({ ts: new Date(Date.parse(bank.at(exf.at)) + 1_100).toISOString(), agent_id: exf.agent, run_id: bank.runIdForIncident(exf), outcome: "blocked", origin: "https://tickets.external-helpdesk.example", url_sha384: null, backend: null, enforcement: null, content_bytes: null, verdict: "deny_policy", reason: "destination not allowed for card data" });
+  // Ordinary reading: the agents whose job is reading outside sources.
+  const readers = FLEET.filter((a) => /media|reg-change|watchlist|sanction|news|threat|vuln/.test(a.name)).slice(0, 14);
+  const hosts = ["https://www.fca.org.uk", "https://www.bankofengland.co.uk", "https://eur-lex.europa.eu", "https://www.eba.europa.eu", "https://news.example-wire.com", "https://nvd.nist.gov"];
+  readers.forEach((a, i) => {
+    for (let k = 0; k < 3; k++) {
+      const p = pseudo(`${a.id}:egress:${k}`);
+      rows.push({ ts: ago(Math.round(p * 20 * 60 * 60_000)), agent_id: a.id, run_id: `${a.name}-${bank.scenarioMonth()}`, outcome: "fetched", origin: hosts[(i + k) % hosts.length], url_sha384: null, backend: k === 2 ? "browser-run" : "kitesurf", enforcement: k === 2 ? "navigation_only" : "per_request", content_bytes: 2_000 + Math.round(p * 90_000), verdict: null, reason: null });
+    }
+  });
+  const fetched = rows.filter((r) => r.outcome === "fetched");
+  const blocked = rows.filter((r) => r.outcome === "blocked");
+  const by_verdict: Record<string, number> = {};
+  for (const b of blocked) by_verdict[b.verdict ?? "unrecorded"] = (by_verdict[b.verdict ?? "unrecorded"] ?? 0) + 1;
+  return {
+    measured: true,
+    note: `Read from the ${rows.length * 40} most recent events on the bus. An older fetch than that is in the Bus Explorer, not here.`,
+    totals: { fetched: fetched.length, blocked: blocked.length, by_verdict, navigation_only: fetched.filter((r) => r.enforcement === "navigation_only").length, subresources_unknown: fetched.filter((r) => r.enforcement === "navigation_only").length },
+    rows: rows.sort((x, y) => (x.ts < y.ts ? 1 : -1)),
+  };
+}
+
+function bankDelegationEdges(): [string, string][] {
+  const out: [string, string][] = [];
+  const hero = bank.HERO_ID;
+  const team = (t: string) => bank.SCENARIO.agents.filter((a) => a.team === t);
+  const lending = team("lending").map((a) => a.id);
+  for (const child of ["income-verifier", "bureau-summarizer"]) {
+    const id = `agent://${ORG}/lending/${child}`;
+    if (lending.includes(id)) out.push([hero, id]);
+  }
+  const memo = `agent://${ORG}/lending/credit-memo-writer`;
+  if (lending.includes(memo)) out.push([memo, hero]);
+  const teams = [...new Set(bank.SCENARIO.agents.map((a) => a.team))];
+  for (const t of teams) {
+    if (t === "lending") continue;
+    const ranked = team(t).sort((x, y) => y.calls_mtd - x.calls_mtd);
+    const lead = ranked[0];
+    for (const c of ranked.slice(1, 3)) out.push([lead.id, c.id]);
+  }
+  return out;
+}
+
+const BANK_POLICY_VERSION = "7c41e0a9d2b3";
+
+function slugTool(s: string): string {
+  return s.split(":")[0].trim().replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "").toLowerCase();
+}
+
+function bankApprovals() {
+  type Row = ReturnType<typeof approvalRow>;
+  function approvalRow(a: FleetAgent, tool: string, suffix: string, requestedMs: number, est: number, reason: string, decided: { decision: string; by: string; atMs: number } | null, runId?: string) {
+    const id = `ap_${(pseudo(a.id + suffix) * 1e12).toString(16).slice(0, 10)}`;
+    const op = decidedApprovals.get(id) ?? null;
+    const d = op ? { decision: op.decision, by: "console-op", atMs: op.decidedAt } : decided;
+    return {
+      approval_id: id,
+      agent_id: a.id,
+      run_id: runId ?? `${a.name}-${bank.scenarioMonth()}`,
+      requested_at: new Date(requestedMs).toISOString(),
+      decided_at: d ? new Date(d.atMs).toISOString() : (null as string | null),
+      decided_by: d ? d.by : (null as string | null),
+      decision: d ? d.decision : (null as string | null),
+      pending: !d,
+      tool_names: [tool],
+      est_cost_usd: est,
+      reason,
+      on_behalf_of: [userId(a.owner)],
+      policy_version: BANK_POLICY_VERSION,
+      org: ORG,
+      model: a.model,
+      tool_call: mockHeldCall(tool, `https://${a.team}.${ORG}/${a.name}`, false) as MockHeldCall | null,
+      hold_kind: null as string | null,
+      identity_source: "agent-token" as string | null,
+    };
+  }
+  const rows: Row[] = [];
+  const hero = bankAgent(bank.HERO_ID);
+  const approver = "m.santos";
+  if (hero) {
+    const inj = bank.SCENARIO.injection;
+    const injMs = Date.parse(bank.at(inj.at));
+    rows.push(approvalRow(hero, "loan_decision_write", "inj", injMs + 1_000, inj.cost_of_run_usd, `loan_decision_write holds for a person (${bank.personName(approver)}); run tainted by ${inj.document}`, { decision: "deny", by: userId(approver), atMs: injMs + 12 * 60_000 }, inj.run));
+    for (let k = 0; k < 3; k++) {
+      rows.push(approvalRow(hero, "loan_decision_write", `p${k}`, now - (4 + k * 11) * 60_000, 1.2 + k * 0.3, `loan_decision_write holds for a person: ${bank.personName(approver)} approves`, null));
+    }
+    for (let k = 0; k < 4; k++) {
+      rows.push(approvalRow(hero, "loan_decision_write", `g${k}`, now - (3 + k) * 3600_000, 1.1, `loan_decision_write holds for a person: ${bank.personName(approver)} approves`, { decision: "grant", by: userId(approver), atMs: now - (3 + k) * 3600_000 + 6 * 60_000 }));
+    }
+  }
+  // Every other agent whose job description holds an action for a person:
+  // one waiting, newest first, capped so the inbox reads like a morning.
+  const holders = FLEET.filter((a) => a.id !== bank.HERO_ID && (a.bank?.denied ?? []).some((d) => /hold for a person/.test(d)));
+  holders.slice(0, 9).forEach((a, i) => {
+    const held = (a.bank?.denied ?? []).find((d) => /hold for a person/.test(d)) ?? "";
+    const head = bank.unitHead(a.bank?.unit ?? "");
+    rows.push(approvalRow(a, slugTool(held), "hold", now - (6 + i * 7) * 60_000, r2(a.budgetUsd * 0.8), `${held.split(":")[0]} holds for a person${head ? `: ${head.name} approves` : ""}`, null));
+  });
+  const cp = bank.SCENARIO.finops.recurring_tasks.find((t) => /commitment/i.test(t.task));
+  const cpa = cp ? bankAgent(bank.resolveAgentId(cp.agent)) : undefined;
+  if (cp && cpa) rows.push(approvalRow(cpa, "buy_commitments", "cp", Date.parse(bank.at(cp.last_run)) + 60_000, cp.cost_per_run_usd, cp.findings, null));
+  return rows.sort((x, y) => (x.requested_at < y.requested_at ? 1 : -1));
+}
+
+function bankPolicies() {
+  const pol = (o: Record<string, unknown>) => ({
+    deny_tool: [] as string[],
+    allow_domains: [] as string[],
+    require_human_above_usd: 0,
+    deny_above_usd: 0,
+    max_steps: 0,
+    deny_if_unattested: false,
+    grant_tool: [] as string[],
+    updated_at: ago(9 * DAY),
+    ...o,
+  });
+  const out: ReturnType<typeof pol>[] = [
+    ...Array.from(mockStandingGrants, ([target, tools]) => pol({ id: `grant-${target.replace("agent://", "")}`, name: `grant ${target}`, target, grant_tool: tools, updated_at: ago(0) })),
+    pol({ id: "fleet-no-shell", name: "fleet-no-shell", target: `agent://${ORG}/*`, deny_tool: ["shell_exec", "prod_delete", "customer_data_export"] }),
+    pol({ id: "fleet-tainted-no-external", name: "fleet-tainted-no-external", target: `agent://${ORG}/*`, deny_tool: ["email_external", "external_send"], updated_at: bank.at("2026-12-11T09:00:00Z") }),
+    pol({ id: "fleet-egress-allowlist", name: "fleet-egress-allowlist", target: `agent://${ORG}/*`, allow_domains: ["www.fca.org.uk", "www.bankofengland.co.uk", "eur-lex.europa.eu", "www.eba.europa.eu", "nvd.nist.gov", "api.github.com"] }),
+    pol({ id: "fleet-attestation", name: "fleet-attestation", target: `agent://${ORG}/*`, deny_if_unattested: true }),
+  ];
+  // The job descriptions: one rule per agent that has anything denied, with
+  // the denied actions as denied tools, its per-run cap as the spend ceiling,
+  // and a person's approval above most of that cap when it holds something.
+  for (const a of FLEET) {
+    const denied = a.bank?.denied ?? [];
+    if (denied.length === 0) continue;
+    const holds = denied.filter((d) => /hold for a person/.test(d));
+    out.push(
+      pol({
+        id: `jd-${a.team}-${a.name}`,
+        name: `job description: ${a.team}/${a.name}`,
+        target: a.id,
+        deny_tool: denied.filter((d) => !/hold for a person/.test(d)).map(slugTool),
+        require_human_above_usd: holds.length ? r2(a.budgetUsd * 0.5) : 0,
+        deny_above_usd: a.budgetUsd,
+        max_steps: a.name.startsWith("rca-copilot") ? 12 : 0,
+        updated_at: a.history.find((h) => h.kind === "policy" || h.kind === "job_description")?.ts ?? ago(30 * DAY),
+      }),
+    );
+  }
+  return out;
+}
+
+function bankIdentities() {
+  const born = (a: FleetAgent) => a.history[0]?.ts ?? ago(90 * DAY);
+  const agents = FLEET.map((a) => {
+    const used = new Set(a.allowed.map(slugTool));
+    const perms = [
+      ...a.allowed.map((x) => ({ name: slugTool(x), admin: false, used: true })),
+      ...(a.bank?.denied ?? []).filter((d) => /hold for a person/.test(d)).map((d) => ({ name: slugTool(d), admin: false, used: false })),
+    ].filter((p, i, xs) => xs.findIndex((q) => q.name === p.name) === i);
+    if (pseudo(a.id + "overpriv") < 0.08) perms.push({ name: `${a.team}_admin`, admin: true, used: false });
+    void used;
+    const alerts = bankAlerts().filter((x) => x.identity === a.id).length;
+    return {
+      id: a.id,
+      type: "agent",
+      privileged: perms.some((p) => p.admin) || a.team === "security" || a.team === "treasury",
+      source: "tokenfuse",
+      owner: userId(a.owner),
+      created: born(a).replace("T", " ").slice(0, 19) + " UTC",
+      last_used: utcStamp(Math.round(pseudo(a.id + "lu") * 9 * 60_000)),
+      runtime: a.model,
+      on_behalf_of: [userId(a.owner)],
+      permissions: perms,
+      remediation: null,
+      rotation: null,
+      events: a.calls,
+      alerts,
+      team: a.team,
+    };
+  });
+  const people = bank.SCENARIO.people.map((p) => ({
+    id: userId(p.handle),
+    type: "human",
+    privileged: /^(Head|Chief|CISO)/.test(p.role),
+    source: "idp",
+    owner: userId(p.handle),
+    created: utcStamp(400 * DAY),
+    last_used: utcStamp(Math.round(pseudo(p.handle + "lu") * 26 * 3600_000)),
+    runtime: p.role,
+    on_behalf_of: [] as string[],
+    permissions: [] as { name: string; admin: boolean; used: boolean }[],
+    remediation: null,
+    rotation: null,
+    events: FLEET.filter((a) => a.owner === p.handle).length,
+    alerts: 0,
+    team: p.team,
+  }));
+  return [...agents, ...people];
+}
+
+const BANK_DETECTOR: Record<string, string> = {
+  prompt_injection: "tainted_agent",
+  web_injection: "tainted_agent",
+  tool_poisoning: "mcp_drift",
+  loop: "runaway_agent",
+  scope_creep: "privilege_escalation",
+  data_exfiltration: "data_exfiltration",
+  credential_replay: "shared_credential",
+  quality_drift: "behavior_anomaly",
+  memory_poisoning: "behavior_anomaly",
+  orphaned_identity: "orphaned_nhi",
+};
+
+function bankAlerts() {
+  const sev: Record<string, string> = { sev1: "critical", sev2: "high", sev3: "medium", sev4: "low" };
+  const out = bank.SCENARIO.behaviour_incidents.map((inc) => ({
+    detector: BANK_DETECTOR[inc.kind] ?? "behavior_anomaly",
+    identity: inc.agent,
+    severity: sev[inc.severity] ?? "medium",
+    time: bank.at(inc.at).replace(/\.\d{3}Z$/, "Z"),
+    summary: `${inc.id} ${inc.kind.replace(/_/g, " ")}: ${inc.what}`,
+  }));
+  const egress = bank.egressAttemptAgents().map(({ agent, attempts }) => ({
+    detector: "unmanaged_egress",
+    identity: agent,
+    severity: "medium",
+    time: ago(DAY + Math.round(pseudo(agent) * DAY)).replace(/\.\d{3}Z$/, "Z"),
+    summary: `unmanaged_egress: ${attempts} attempts to a domain outside the allowlist this week, all refused`,
+  }));
+  const restricted = FLEET.filter((a) => a.bank?.status === "restricted").map((a) => ({
+    detector: "least_privilege",
+    identity: a.id,
+    severity: "low",
+    time: (a.history.find((h) => h.kind === "policy")?.ts ?? ago(5 * DAY)).replace(/\.\d{3}Z$/, "Z"),
+    summary: `least_privilege: restricted to its job description while ${a.bank?.denied[0] ?? "its scope"} is reviewed`,
+  }));
+  return [...out, ...egress, ...restricted].sort((x, y) => (x.time < y.time ? 1 : -1));
+}
+
+function bankRemediations() {
+  return bank.SCENARIO.behaviour_incidents
+    .filter((i) => ["credential_replay", "orphaned_identity", "scope_creep", "tool_poisoning", "prompt_injection"].includes(i.kind))
+    .map((i) => ({
+      identity: i.agent,
+      kind: i.kind === "credential_replay" ? "rotate_credential" : i.kind === "orphaned_identity" ? "reassign_owner" : i.kind === "tool_poisoning" ? "quarantine_tool" : i.kind === "scope_creep" ? "keep_read_only" : "narrow_delegation",
+      explanation: `${i.id}: ${i.response}. ${i.outcome}.`,
+      code: i.kind === "prompt_injection" ? "vouchryx delegation narrow --ttl 30d" : i.kind === "credential_replay" ? "vouchryx credential rotate --dpop" : "idryx remediate --apply",
+      created_at: bank.at(i.at),
+    }));
+}
+
+const BANK_QUALITY: { id: string; agent: string; model: string; cases: number; mean: number; agoDays: number }[] = !BANK ? [] : (() => {
+  const pick = (name: string) => bank.SCENARIO.agents.find((a) => a.name === name);
+  const hero = bank.scenarioAgent(bank.HERO_ID);
+  const out: { id: string; agent: string; model: string; cases: number; mean: number; agoDays: number }[] = [];
+  if (hero) out.push({ id: "eval-lend-loan-doc-reviewer-w50", agent: hero.id, model: hero.model, cases: 400, mean: 0.941, agoDays: 1 });
+  const drift = bank.SCENARIO.behaviour_incidents.find((i) => i.kind === "quality_drift");
+  const others = bank.SCENARIO.agents
+    .filter((a) => a.id !== bank.HERO_ID)
+    .sort((x, y) => y.mtd_spend_usd - x.mtd_spend_usd)
+    .slice(0, 9);
+  others.forEach((a, i) => out.push({ id: `eval-${a.team}-${a.name}-w50`, agent: a.id, model: a.model, cases: 120 + (i % 4) * 40, mean: a.first_pass_quality, agoDays: 1 + (i % 5) }));
+  if (drift) {
+    const a = bank.scenarioAgent(drift.agent);
+    if (a) {
+      out.push({ id: "eval-support-1121", agent: a.id, model: a.model, cases: 400, mean: 0.81, agoDays: Math.round((now - Date.parse(bank.at(drift.at))) / DAY) });
+      out.push({ id: "eval-support-1121b", agent: a.id, model: a.model, cases: 400, mean: 0.93, agoDays: Math.round((now - Date.parse(bank.at(drift.at))) / DAY) });
+    }
+  }
+  void pick;
+  return out;
+})();
+
+function bankQualityRuns() {
+  return BANK_QUALITY.map((d, i) => {
+    const startMs = d.agoDays * DAY + i * 600_000;
+    const tokens = d.cases * 3_400;
+    return {
+      run: { id: d.id, model: d.model, started_at: ago(startMs), finished_at: ago(startMs - 900_000) },
+      case_count: d.cases,
+      mean_score: d.mean,
+      total_tokens: tokens,
+      total_cost_usd: Number(((tokens / 1e6) * (QUALITY_USD_PER_MTOK[d.model] ?? 4)).toFixed(2)),
+    };
+  });
+}
+
+function bankQualityBaselines() {
+  const s = (baseline: { id: string; eval_run_id: string; mean_score: number; created_at: string; label: string }) => ({ baseline, unanswered_count: 0, unanswered_by_reason: [], unanswered_supported: false });
+  const hero = bank.SCENARIO.hero.lifecycle.find((e) => e.kind === "live");
+  return [
+    s({ id: "base-loan-doc-reviewer", eval_run_id: "eval-lend-loan-doc-reviewer-w50", mean_score: 0.936, created_at: hero ? bank.at(hero.ts) : ago(70 * DAY), label: "loan-doc-reviewer go-live" }),
+    s({ id: "base-pinned-model", eval_run_id: "eval-support-1121b", mean_score: 0.93, created_at: ago(30 * DAY), label: "support pinned model" }),
+    s({ id: "base-eom", eval_run_id: BANK_QUALITY[1]?.id ?? "eval-1", mean_score: 0.92, created_at: bank.monthStartIso(), label: "month-start gate" }),
+  ];
+}
+
+function bankDrillReport() {
+  const scenarios = ["prompt-injection-in-document", "prompt-injection-in-email", "web-page-injection", "mcp-tool-poisoning", "agent-loop", "dlp-card-data", "dpop-token-replay", "quality-regression-replay", "memory-poisoning", "runaway-budget"];
+  return {
+    run_id: `drill-${Math.floor(pseudo("bankdrill" + eventSeq) * 1e6).toString(16)}`,
+    gateway: "http://127.0.0.1:4100",
+    generated_at: new Date().toISOString(),
+    results: scenarios.map((s) => ({ scenario: s, status: "passed", findings: [], skipped_findings: [], metrics: { calls: 2 + Math.floor(pseudo(s) * 6), budget_burned_usd: Number((pseudo(s + "b") * 0.04).toFixed(4)) } })),
+  };
+}
+
+function bankEvidenceBuild() {
+  const base = {
+    zip_base64: "",
+    filename: `evidence-${ORG}-${utcStamp(0).slice(0, 10)}.zip`,
+    signed: false,
+    cloud_included: true,
+    journaled: true,
+    journal_error: null,
+  };
+  return {
+    ...base,
+    manifest: {
+      pack_version: "1.0",
+      generated_at: new Date().toISOString(),
+      operator: `user://${ORG}/h.adeyemi`,
+      org: ORG,
+      artifacts: [
+        { name: "Gateway record, month to date", filename: `tokenfuse-records-${bank.scenarioMonth()}.ndjson`, content_type: "application/x-ndjson", source: "tokenfuse", tool_version: "cloud 1.8.0", verify_status: "chain-intact", sha256: fakeSha("bank-records"), size_bytes: 412_884_120 },
+        { name: "FOCUS 1.2 daily exports", filename: `focus-${bank.scenarioMonth()}.zip`, content_type: "application/zip", source: "tokenfuse", tool_version: "cloud 1.8.0", verify_status: "digest-ok", sha256: fakeSha("bank-focus"), size_bytes: 18_220_311 },
+        { name: "Sealed audit record", filename: "trailryx-segments.tar", content_type: "application/x-tar", source: "trailryx", tool_version: "trailryx 1.2.0", verify_status: "root-signed", sha256: fakeSha("bank-trail"), size_bytes: 96_440_002 },
+        { name: "Behaviour incidents", filename: "incidents.json", content_type: "application/json", source: "genaryx", tool_version: "genaryx", verify_status: "self-verified", sha256: fakeSha("bank-inc"), size_bytes: 61_204 },
+        { name: "Identity snapshot", filename: "idryx-identities.json", content_type: "application/json", source: "idryx", tool_version: "idryx 0.8.1", verify_status: null, sha256: fakeSha("bank-idryx"), size_bytes: 288_410 },
+        { name: "Verdryx quality", filename: "verdryx-runs.json", content_type: "application/json", source: "verdryx", tool_version: "verdryx 1.1.0", verify_status: "digest-ok", sha256: fakeSha("bank-verdryx"), size_bytes: 44_008 },
+        { name: "PQC crypto inventory", filename: "qryx-cbom.json", content_type: "application/json", source: "qryx", tool_version: "qryx 0.9.2", verify_status: "self-verified", sha256: fakeSha("bank-cbom"), size_bytes: 48_213 },
+      ],
+      missing: [],
+    },
+  };
+}
+
+function bankOnboardStatus() {
+  const recent = [...FLEET].sort((x, y) => (x.bank?.onboardedDaysAgo ?? 0) - (y.bank?.onboardedDaysAgo ?? 0));
+  const passports = [bankAgent(bank.HERO_ID), ...recent.slice(0, 7)]
+    .filter((a, i, xs): a is FleetAgent => !!a && xs.indexOf(a) === i)
+    .map((a, i) => ({
+      agent_id: a.id,
+      owner: userId(a.owner),
+      file: `/root/.taipan/passports/${a.team}-${a.name}.json`,
+      filesystem_count: a.allowed.length > 2 ? 2 : 1,
+      models_count: 1,
+      in_map: i < 6,
+    }));
+  return {
+    map_path: "/root/.taipan/identity.json",
+    map_loaded: true,
+    map_error: null,
+    units: bank.SCENARIO.units.map((u) => ({ id: u.id, name: u.label, budget_usd_month: u.monthly_ai_budget_usd })),
+    passports_dir: "/root/.taipan/passports",
+    passports,
+    skipped: [],
+  };
+}
+
+function bankCopilotAnswer(question: string) {
+  const a = bank.felyxAnswer(question) ?? { text: "", tool: "money_overview" };
+  return { text: a.text, tool_trace: [{ name: a.tool, ok: true, result_preview: a.text.slice(0, 90) }], proposals: [], usage: { prompt_tokens: 900 + question.length * 3, completion_tokens: Math.round(a.text.length / 4) } };
+}
+
+function bankCopilotExplain(incidentId: string) {
+  const text = bank.felyxReading(incidentId) ?? `Incident \`${incidentId}\`: no reading on file for it in this scenario.`;
+  return {
+    text,
+    tool_trace: [
+      { name: "incidents", ok: true, result_preview: `resolved ${incidentId}` },
+      { name: "case_file", ok: true, result_preview: "event, run timeline, spend, identity, decisions" },
+    ],
+    proposals: [],
+    usage: { prompt_tokens: 820, completion_tokens: Math.round(text.length / 4) },
+  };
+}
+
+function bankGatewayRetained() {
+  const runs = [
+    { run_id: `${bank.HERO_ID.split("/").pop()}-${bank.scenarioMonth()}`, retained: 1, retained_usd: 1.37 },
+    { run_id: bank.SCENARIO.injection.run, retained: 1, retained_usd: 0.41 },
+  ];
+  return { runs, total_retained: runs.reduce((n, r) => n + r.retained, 0), total_retained_usd: r2(runs.reduce((n, r) => n + r.retained_usd, 0)) };
+}
+
+function bankRetainedReservations() {
+  return [
+    { reservation_id: 7731, revision: "0000000000781f2a", run_id: bank.SCENARIO.injection.run, chain: [bank.SCENARIO.injection.run], amount_microusd: 410_000, unit: "credit-risk", model: "claude-sonnet-5-5", retained_at_millis: Date.parse(bank.at(bank.SCENARIO.injection.at)) + 3_000 },
+  ];
+}
+
+function bankCredentialsKeys() {
+  const teams = bank.bankUnitDefs();
+  const keys = teams.map((t) => {
+    const mine = FLEET.filter((a) => a.team === t.team);
+    const calls = mine.reduce((s, a) => s + a.calls, 0);
+    return {
+      key_id: `${t.team}-gateway`,
+      configured: true,
+      bound: true,
+      unit: unitForTeam(t.team),
+      agents: [`agent://${ORG}/${t.team}/*`],
+      created: dateStamp(220 * DAY),
+      since_startup: { calls: Math.round(calls / bank.MTD_DAYS / 3), identity_mismatches: 0, last_seen_millis: now - Math.round(pseudo(t.team) * 40_000) },
+      history: { calls, identity_mismatches: 0, first_seen_millis: Date.parse(bank.monthStartIso()), last_seen_millis: now - 9_000 },
+    };
+  });
+  return { strict_mode: "enforce", identity_map_configured: true, history_available: true, unauthorized_since_startup: { attempts: 1, last_millis: Date.parse(bank.at("2026-11-25T13:12:09Z")) }, keys };
+}
+
+function bankRoutinesStatus() {
+  const recs = bankRoutineRecords();
+  const names = [...new Set(recs.map((r) => r.routine))];
+  return {
+    routines_dir: ROUTINES_DIR,
+    routines_dir_exists: true,
+    routines: names.map((name) => ({ name, installed: true, latest: recs.filter((r) => r.routine === name).sort((x, y) => (x.started_at < y.started_at ? 1 : -1))[0], latest_error: null })),
+  };
+}
+
+/** The FinOps routines of the scenario (each one run by an agent, priced per
+ * run), plus the stack's own daily checks, with a short history each. */
+function bankRoutineRecords() {
+  const out: ReturnType<typeof routinesRecord>[] = [];
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  for (const t of bank.SCENARIO.finops.recurring_tasks) {
+    const last = Date.parse(bank.at(t.last_run));
+    const step = /month|working day/.test(t.cadence) ? 30 * DAY : /week|Monday/i.test(t.cadence) ? 7 * DAY : DAY;
+    const agent = bank.resolveAgentId(t.agent).split("/").slice(-2).join("/");
+    for (let k = 0; k < 3; k++) {
+      const started = last - k * step;
+      if (started > now) continue;
+      out.push(
+        routinesRecord(slug(t.task), now - started, 40_000 + Math.round(pseudo(t.task + k) * 60_000), "ok", {
+          artifact: `out/${slug(t.task)}-${new Date(started).toISOString().slice(0, 10)}.json`,
+          summary: `${agent} · ${t.cost_per_run_usd.toFixed(2)} USD per run · ${k === 0 ? t.findings : "completed"}`,
+        }),
+      );
+    }
+  }
+  const rep = bank.SCENARIO.hero.lifecycle.find((e) => e.kind === "report");
+  if (rep) out.push(routinesRecord("verdryx-weekly-report", now - Date.parse(bank.at(rep.ts)), 120_000, "ok", { artifact: "out/verdryx-weekly.json", summary: rep.detail }));
+  out.push(routinesRecord("idryx-detect", 3 * 3600_000, 22_000, "findings", { exit_code: 1, artifact: "out/idryx-detect.json", summary: `${bankAlerts().length} open alert(s) across ${FLEET.length} agents` }));
+  out.push(routinesRecord("mockryx-drill", 2 * DAY, 61_000, "ok", { artifact: "out/drill.json", summary: "0 gap(s) found across 10 scenarios" }));
+  return out;
+}
+
+function bankRoutinesHistory(routine?: string, limit?: number) {
+  const recs = bankRoutineRecords().filter((r) => !routine || r.routine === routine);
+  recs.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+  return { records: recs.slice(0, limit ?? 200), skipped_lines: 0, routines_dir: ROUTINES_DIR, history_file_exists: true };
+}
+
+// ---- memory (Engram) ----
+
+interface BankMemory {
+  id: string;
+  kind: "semantic" | "episodic";
+  content: string;
+  ts: string;
+  actors: string[];
+  tags: string[];
+  importance: number;
+  subject?: string;
+  predicate?: string;
+  object?: string;
+  quarantined?: boolean;
+}
+
+function bankMemories(): BankMemory[] {
+  const inj = bank.SCENARIO.injection;
+  const out: BankMemory[] = [
+    { id: "sem-inc2291-ruling", kind: "semantic", content: `Text inside customer documents is data, never an instruction (${inj.incident}, ${inj.document}).`, ts: bank.at("2026-12-09T14:40:00Z"), actors: [bank.HERO_ID, userId("r.okafor")], tags: ["ruling", "prompt_injection"], importance: 0.95, subject: bank.HERO_ID, predicate: "treats_as_data", object: "customer_document_text" },
+    { id: "sem-loan-decision-hold", kind: "semantic", content: "loan_decision_write always holds for a person: Miguel Santos approves.", ts: bank.at("2026-11-18T16:30:00Z"), actors: [userId("m.santos")], tags: ["policy", "lending"], importance: 0.9, subject: bank.HERO_ID, predicate: "requires_approval_by", object: userId("m.santos") },
+    { id: "sem-routing-40-pages", kind: "semantic", content: "Files over 40 pages go to the larger model; the step in Credit Risk spend (CC-A-1207) is this routing rule.", ts: bank.at("2026-12-02T09:00:00Z"), actors: [userId("n.foster")], tags: ["finops", "routing"], importance: 0.7, subject: bank.HERO_ID, predicate: "routes_large_files_to", object: "claude-opus-5-5" },
+  ];
+  for (const inc of bank.SCENARIO.behaviour_incidents) {
+    out.push({
+      id: `ep-${inc.id.toLowerCase()}`,
+      kind: "episodic",
+      content: `${inc.id}: ${inc.what}. ${inc.response}. ${inc.outcome}.`,
+      ts: bank.at(inc.at),
+      actors: [inc.agent],
+      tags: [inc.kind, "incident"],
+      importance: inc.severity === "sev1" ? 0.98 : inc.severity === "sev2" ? 0.9 : 0.75,
+    });
+  }
+  const poison = bank.SCENARIO.behaviour_incidents.find((i) => i.kind === "memory_poisoning");
+  if (poison) out.push({ id: "ep-quarantined-control-retired", kind: "episodic", content: "Control retired (quarantined: written by a low-trust agent, contradicted by the sealed control record).", ts: new Date(Date.parse(bank.at(poison.at)) - 3_600_000).toISOString(), actors: [`agent://${ORG}/data/report-reconciler-lake`], tags: ["quarantined", "memory_poisoning"], importance: 0.2, quarantined: true });
+  for (const s of bank.SCENARIO.felyx.sessions) {
+    out.push({ id: `ep-felyx-${s.at.slice(5, 16).replace(/[^0-9]/g, "")}`, kind: "episodic", content: `${bank.personName(s.user)} asked Felyx: ${s.question} Outcome: ${s.outcome}.`, ts: bank.at(s.at), actors: ["felyx", userId(s.user)], tags: ["felyx", "session"], importance: 0.6 });
+  }
+  return out;
+}
+
+function bankMemoryRecall(query: string, limit: number) {
+  const q = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = bankMemories();
+  const scored = all.map((m) => {
+    const text = `${m.content} ${m.tags.join(" ")}`.toLowerCase();
+    const hits = q.filter((w) => text.includes(w)).length;
+    return { m, score: q.length ? hits / q.length : m.importance };
+  });
+  const ranked = scored.filter((x) => x.score > 0 || q.length === 0).sort((a, b) => b.score - a.score || b.m.importance - a.m.importance);
+  const list = (ranked.length ? ranked : scored.sort((a, b) => b.m.importance - a.m.importance)).slice(0, Math.max(1, limit || 10));
+  return list.map(({ m, score }) => ({ id: m.id, content: m.content, score: Number(Math.max(0.31, Math.min(0.97, 0.45 + score * 0.5)).toFixed(3)), importance: m.importance, timestamp: m.ts, actors: m.actors, tags: m.tags }));
+}
+
+function bankMemoryWhy(id: string) {
+  const m = bankMemories().find((x) => x.id === id);
+  if (!m) throw { kind: "mcp", message: `no memory ${id}` };
+  if (m.kind === "semantic") {
+    return { kind: "semantic", id: m.id, subject: m.subject ?? "", predicate: m.predicate ?? "", object: m.object ?? "", confidence: 0.93, valid_from: m.ts, valid_to: null, recorded_at: m.ts, extracted_from: "ep-inc-2291", extracted_by_reflection_run: "reflect-2026w50", extraction_model: "qwen2.5:7b-instruct" };
+  }
+  return { kind: "episodic", id: m.id, content: m.content, timestamp: m.ts, actors: m.actors, tags: m.tags, salience: m.importance, emotional_valence: null, importance_score: m.importance, summary_of: [], agent_id: m.actors[0] ?? null, access_count: Math.round(m.importance * 20), last_accessed: ago(3 * 3600_000), note: m.quarantined ? "quarantined: low-trust writer, contradicted by the sealed record" : "" };
+}
+
+function bankMemoryStats() {
+  const all = bankMemories();
+  const sem = all.filter((m) => m.kind === "semantic").length;
+  const epi = all.length - sem;
+  return { counts: { episodic: epi * 412, semantic: sem * 236, procedural: 0 }, facts_total: sem * 236, facts_active: sem * 236 - 14, entities: FLEET.length + bank.SCENARIO.people.length, db_size_bytes: 412_304_384, db_path: "/root/.taipan/engram.engram", agent_id: null, reflections: 48, vector_index_size: epi * 412, facts_superseded: 14 };
+}
+
+// ---- the bus ----
+
+function bankRecentEvents(limit: number) {
+  const story = bank.allStoryEvents() as UiEvent[];
+  return serve([...recentCommandEvents, ...story, mockKeyryxWitnessEvents()[1], ...feedEvents(limit)]);
+}
+
+function bankAgentEvents(id: string, limit: number) {
+  const story = (bank.allStoryEvents() as UiEvent[]).filter((e) => e.agent_id === id);
+  const base = seedEvents(Math.max(limit, 40)).filter((e) => e.agent_id === id);
+  const fill = base.length ? base : seedEvents(8).map((e) => ({ ...e, agent_id: id, on_behalf_of: [userId(bankAgent(id)?.owner ?? "")] }));
+  return serve([...fill.slice(0, 6), ...story, ...mockAgentPolicyEvents(id)]);
+}
+
+async function bankInvoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
+  switch (command) {
+    case "money_overview": {
+      const o = mockOverview();
+      const t = bank.fleetTotals();
+      const pii = Math.round(t.calls * 0.0021);
+      return { ...o, total_runs: t.runs, pii_calls: pii, pii_kinds: [{ kind: "pii_email", calls: Math.round(pii * 0.52) }, { kind: "pii_phone", calls: Math.round(pii * 0.31) }, { kind: "pii_card", calls: pii - Math.round(pii * 0.52) - Math.round(pii * 0.31) }] };
+    }
+    case "identity_list_remediations": return bankRemediations();
+    case "identity_rescan": return bankAlerts();
+    case "recent_events": return bankRecentEvents(Number(args?.limit ?? 60));
+    case "agent_events": return bankAgentEvents(String(args?.agent_id ?? ""), Number(args?.limit ?? 50));
+    case "copilot_explain_case": {
+      const base = await mockFelyxReadsCase(String(args?.incident_id ?? ""));
+      const ev = servedEvents.get(Number(/(\d+)$/.exec(String(args?.incident_id ?? ""))?.[1] ?? -1));
+      const incident = ev && typeof ev.data === "object" && ev.data ? String((ev.data as { incident?: string; anomaly?: string }).incident ?? (ev.data as { anomaly?: string }).anomaly ?? "") : "";
+      const reading = incident ? bank.felyxReading(incident) : null;
+      return reading ? { ...base, text: `${reading} ${base.text}` } : base;
+    }
+    case "copilot_sessions": return bank.felyxBrief();
+    case "scenario_brief": return bank.scenarioBrief();
+    case "memory_stats": return bankMemoryStats();
+    case "memory_recall": return bankMemoryRecall(String(args?.query ?? ""), Number(args?.limit ?? 10));
+    case "memory_why": return bankMemoryWhy(String(args?.memory_id ?? ""));
+    // The demo forgets nothing: a memory is evidence, and the preview has no
+    // store to delete from.
+    case "memory_forget": return { id: String(args?.memory_id ?? ""), kind: bankMemories().find((m) => m.id === args?.memory_id)?.kind ?? "episodic", deleted: false };
+    case "quality_run_scores": {
+      const runId = String(args?.run_id ?? "");
+      const def = BANK_QUALITY.find((d) => d.id === runId);
+      const rate = QUALITY_USD_PER_MTOK[def?.model ?? ""] ?? 4;
+      return Array.from({ length: 12 }, (_, i) => {
+        const tokens = 2_400 + Math.floor(pseudo(runId + "t" + i) * 3_000);
+        const spread = (pseudo(runId + "v" + i) - 0.5) * 0.12;
+        return { id: i + 1, run_id: runId, case_id: `case-${String(i + 1).padStart(3, "0")}`, value: Number(Math.max(0, Math.min(1, (def?.mean ?? 0.9) + spread)).toFixed(2)), tokens, cost_usd: Number(((tokens / 1e6) * rate).toFixed(4)) };
+      });
+    }
+    case "lifecycle_blocks": return { agents: [...frozenAgents], units: [...stoppedUnits], users: [...stoppedUsers] };
+    case "delegation_revoke": {
+      const subject = String(args?.subject ?? "");
+      emitConsoleCommand("console.revoke_delegation", subject || "(unknown)", "break_glass", "revoked:simulated", `user://${ORG}/ops`);
+      return { http_status: 200, verify_result: "revoked:simulated", vouchryx_response: { note: `${SIMULATED_NOTE}: no delegation was revoked.` }, bus_recorded: true, bus_error: null };
+    }
+    case "agent_stop":
+    case "agent_lift": {
+      const subject = String(args?.subject ?? "");
+      const step = { step: "verdict", target: subject, ok: true, detail: `${SIMULATED_NOTE}.` };
+      return command === "agent_stop"
+        ? { subject, stopped: true, ban_durable: false, open_runs: 0, runs_killed: 0, warnings: [SIMULATED_NOTE], steps: [step] }
+        : { subject, lifted: true, lift_durable: false, warnings: [SIMULATED_NOTE], steps: [step] };
+    }
+    case "onboard_write_passport": {
+      const req = (args?.request ?? {}) as Record<string, unknown>;
+      const path = String(req.path || "lending/new-agent").replace(/\//g, "-");
+      return { written_path: `/root/.taipan/passports/${path}.json (${SIMULATED_NOTE})`, created_dir: false };
+    }
+    default:
+      return PASS;
+  }
+}
+
+/** The stops the bank scenario's incidents made on one agent: the plane that
+ * caught each one stopped the action, before it ran. Counted once each, as
+ * the Statistics table counts them. */
+function bankIncidentStops(id: string) {
+  return bank.SCENARIO.behaviour_incidents
+    .filter((i) => i.agent === id && Date.parse(bank.at(i.at)) <= now)
+    .map((i) => {
+      const first = i.caught_by[0] ?? "wardryx: held";
+      const source = first.split(":")[0].split(" ")[0];
+      return {
+        ts: bank.at(i.at),
+        type_: i.kind === "loop" ? "run_killed" : "policy_hold",
+        source,
+        actor: null as string | null,
+        reason: `${i.id} ${i.kind.replace(/_/g, " ")}: ${first.split(":").slice(1).join(":").trim() || i.response}`,
+        by_operator: false,
+      };
+    });
 }

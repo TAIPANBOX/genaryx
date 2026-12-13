@@ -197,7 +197,17 @@ function writeStoredWidth(key: string, value: number): void {
 // right-hand dock lands populated (agents near-cap, top units, real owners);
 // on a real box it keeps the original org's ids, which resolve there instead.
 const IS_MOCK_DEMO = import.meta.env.VITE_GENARYX_MOCK === "1";
-const SEED_AGENT_IDS = IS_MOCK_DEMO
+// The bank demo scenario (src/demo/meridianBank.ts) pins its own story: the
+// loan-document reviewer of INC-2291, the looping RCA copilot, the agent of
+// the cache incident, the units they bill to and the people who answer.
+const IS_BANK_DEMO = IS_MOCK_DEMO && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+const SEED_AGENT_IDS = IS_BANK_DEMO
+  ? [
+      "agent://meridian.io/lending/loan-doc-reviewer",
+      "agent://meridian.io/sre/rca-copilot",
+      "agent://meridian.io/support/tier1-chat-assistant-phone",
+    ]
+  : IS_MOCK_DEMO
   ? [
       "agent://meridian.io/sre/rca-copilot",
       "agent://meridian.io/finops/unit-economics-analyst",
@@ -208,10 +218,12 @@ const SEED_AGENT_IDS = IS_MOCK_DEMO
       "agent://meridian.example/treasury/cashflow-forecaster",
       "agent://meridian.example/treasury/reconciliation-batch",
     ];
-const SEED_UNIT_IDS = IS_MOCK_DEMO
+const SEED_UNIT_IDS = IS_BANK_DEMO
+  ? ["credit-risk", "financial-crime", "customer-support"]
+  : IS_MOCK_DEMO
   ? ["finops", "sre", "data"]
   : ["corporate-banking", "financial-crime", "finops"];
-const SEED_USER_HANDLES = IS_MOCK_DEMO ? ["w.zhang", "j.carter"] : ["d.hayes"];
+const SEED_USER_HANDLES = IS_BANK_DEMO ? ["r.okafor", "m.santos"] : IS_MOCK_DEMO ? ["w.zhang", "j.carter"] : ["d.hayes"];
 
 function readIdArray(key: string): string[] {
   try {

@@ -4,6 +4,11 @@ import { useConsoleStateVersion } from "../lib/consoleState";
 import { formatTimestamp } from "../lib/format";
 import { visibleText } from "../lib/policyExport";
 import type { SealState, Signature, VerifyState } from "../recordTypes";
+import { BankLoggingSection } from "./BankPanels";
+
+/** The bank demo scenario adds how-it-is-recorded beside the record. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+
 
 /**
  * Record: what Trailryx sealed, and whether the current root carries a Keyryx
@@ -67,6 +72,7 @@ export function RecordView() {
         </p>
       </div>
       <Body read={read} verifying={verifying} verifyError={verifyError} onVerify={onVerify} />
+      {BANK_SCENARIO && <BankLoggingSection />}
     </div>
   );
 }

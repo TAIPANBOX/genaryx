@@ -27,6 +27,11 @@ import type { UiEvent } from "../types";
 import type { ViewId } from "../lib/views";
 import { sevColor } from "../lib/dashData";
 import { Feed, Section, type FeedItem } from "./dash";
+import { BankBehaviourSection } from "./BankPanels";
+
+/** The bank demo scenario explains behaviour governance above the list. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+
 import { downloadCsv, downloadJson } from "../lib/download";
 import { ANOMALY_COLUMNS, anomalyListMeta, type AnomalyRow } from "../lib/incidentExport";
 
@@ -224,6 +229,7 @@ export function AnomaliesView({
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto thin-scroll px-5 py-4 flex flex-col gap-4">
+      {BANK_SCENARIO && <BankBehaviourSection />}
       <Section
         title="Incidents"
         right={

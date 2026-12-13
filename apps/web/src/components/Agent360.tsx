@@ -47,6 +47,8 @@ import { SourceChip } from "./SourceChip";
 import { AgentDetailCard } from "./AgentDetailCard";
 import { UnitCard } from "./UnitCard";
 import { WatchToggleButton } from "./WatchDock";
+import { BankAgentProfile } from "./BankPanels";
+import { fetchAgentRecord, type AgentRecord } from "../lib/agentRecord";
 
 /** How many events/policy rows this compact card shows inline before
  * pointing at the fuller panel instead of growing without bound. */
@@ -419,6 +421,18 @@ export function Agent360({
   onOpenReplay: (runId: string) => void;
 }) {
   const { open } = usePopover();
+  // The bank demo scenario's profile and lifecycle (only its records carry
+  // `bank`; elsewhere this stays null and renders nothing).
+  const [bankRecord, setBankRecord] = useState<AgentRecord | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchAgentRecord(agentId)
+      .then((r) => alive && setBankRecord(r?.bank ? r : null))
+      .catch(() => alive && setBankRecord(null));
+    return () => {
+      alive = false;
+    };
+  }, [agentId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -673,6 +687,12 @@ export function Agent360({
             {prettyUnit(unit)} &rsaquo;
           </button>
         </div>
+      )}
+
+      {bankRecord?.bank && (
+        <section className="flex flex-col gap-2">
+          <BankAgentProfile facts={bankRecord.bank} history={bankRecord.history} />
+        </section>
       )}
 
       {/* ---- Delegation ---- */}

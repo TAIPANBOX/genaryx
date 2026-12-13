@@ -28,6 +28,7 @@ import {
   StateBadge,
 } from "../lib/lifecycle";
 import { useLifecycleBlocks } from "../lib/lifecycleBlocks";
+import { BankAgentProfile } from "./BankPanels";
 import { useConsoleStateVersion } from "../lib/consoleState";
 import { formatTimestamp, formatUsd } from "../lib/format";
 import { cssVar } from "../lib/cssVars";
@@ -99,6 +100,18 @@ const LIFECYCLE_TONE: Record<string, string> = {
   transferred: "var(--iris)",
   budget_set: "var(--amber)",
   closed: "var(--sev-critical)",
+  // The bank demo scenario's kinds.
+  registered: "var(--src-engram)",
+  onboarded: "var(--src-qryx)",
+  job_description: "var(--iris)",
+  delegated: "var(--iris)",
+  shadow: "var(--faint)",
+  live: "var(--mint)",
+  incident: "var(--sev-high)",
+  policy: "var(--amber)",
+  reviewed: "var(--src-qryx)",
+  report: "var(--mint)",
+  cache: "var(--amber)",
 };
 
 const fieldStyle: React.CSSProperties = {
@@ -309,6 +322,9 @@ export function AgentDetailCard({
           <StateBadge state={state} />
         </Row>
       </Section>
+
+      {/* The bank demo scenario's profile: owner, job description, tokens */}
+      {record?.bank && <BankAgentProfile facts={record.bank} />}
 
       {/* Money */}
       <Section title="Spend">
