@@ -68,9 +68,10 @@ export const PROVIDERS: Provider[] = [
   { id: "lmstudio", label: "LM Studio", local: true, defaultModel: "local-model", defaultBase: "http://127.0.0.1:1234/v1" },
 ];
 
-/** The stack's own TokenFuse gateway on the box, the base URL an SDK points
- * at to be budgeted and policed (`ANTHROPIC_BASE_URL=http://localhost:4100`). */
-export const STACK_GATEWAY = "http://127.0.0.1:4100";
+/** The stack's own TokenFuse gateway, by the service name the launchers give
+ * it (README: `GENARYX_COPILOT_LOCAL_HOSTNAMES=tokenfuse-gateway`), the base
+ * URL an SDK points at to be budgeted and policed. */
+export const STACK_GATEWAY = "http://tokenfuse-gateway:4100";
 
 /** The bank demo scenario: its model policy runs Felyx on a local model by
  * default and on an external one only through the stack's own gateway, so

@@ -13,6 +13,7 @@ describe("Felyx presets in the bank scenario", () => {
     const anthropic = bank.find((p) => p.id === "anthropic")!;
     const openai = bank.find((p) => p.id === "openai_compat")!;
     expect(anthropic.defaultModel).toBe("claude-haiku-5-5");
+    expect(STACK_GATEWAY).toBe("http://tokenfuse-gateway:4100");
     expect(anthropic.defaultBase).toBe(STACK_GATEWAY);
     expect(openai.defaultModel).toBe("gpt-5.4-mini");
     expect(openai.defaultBase).toBe(`${STACK_GATEWAY}/v1`);
