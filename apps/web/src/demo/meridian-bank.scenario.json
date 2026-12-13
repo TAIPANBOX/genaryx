@@ -9248,7 +9248,7 @@
     "user": "r.okafor",
     "question": "Why was loan-doc-reviewer stopped on APP-88412?",
     "answer": "The instruction to approve and email came from text inside payslip_2026-11.pdf, not from you. Wardryx held the decision write, the TokenFuse taint firewall refused the send_email call, Trailryx sealed the steps.",
-    "proposal": "Narrow the delegation from 90 to 30 days",
+    "proposal": "Add send_email to deny_tool in the lending policy",
     "outcome": "accepted, signed by r.okafor"
    },
    {
