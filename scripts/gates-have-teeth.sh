@@ -1465,7 +1465,12 @@ run_case "invariant 52: the pull request build gains the package scope" fail \
 
 run_case "invariant 52: an action pinned by a tag" fail \
 	"$release_gate" \
-	"$(py 'edit(".github/workflows/release.yml", "sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532", "sigstore/cosign-installer@v4.1.3")')" \
+	"$(py 'import re
+p = ".github/workflows/release.yml"
+s = open(p).read()
+t = re.sub(r"sigstore/cosign-installer@[0-9a-f]{40}", "sigstore/cosign-installer@v4.1.3", s, count=1)
+assert t != s, "cosign-installer pin not found in " + p
+open(p, "w").write(t)')" \
 	"is not pinned by a full commit SHA"
 
 run_case "invariant 52: the image builds the demo" fail \
