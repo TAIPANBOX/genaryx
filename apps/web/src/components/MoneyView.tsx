@@ -25,6 +25,11 @@ import { RetainedReservationsSection } from "./RetainedReservations";
 import { RetainedClosuresSection } from "./RetainedClosures";
 import { RunsBoard } from "./RunsBoard";
 import { UnitCapsSection } from "./UnitCaps";
+import { BankFinOpsSections } from "./BankPanels";
+
+/** The bank demo scenario adds its FinOps sections under the unit caps. */
+const BANK_SCENARIO = import.meta.env.VITE_GENARYX_MOCK === "1" && import.meta.env.VITE_GENARYX_SCENARIO === "meridian-bank";
+
 import { runAttentionRank } from "../lib/runStatus";
 import { DashMain, Section, Composition, Feed } from "./dash";
 import type { CompItem, FeedItem } from "./dash";
@@ -348,6 +353,7 @@ export function MoneyView({
             {/* Business units against their central month caps, the cap
                 every gateway enforces per unit (unit_budget_exceeded). */}
             <UnitCapsSection />
+            {BANK_SCENARIO && <BankFinOpsSections />}
             </div>
           }
           rail={
