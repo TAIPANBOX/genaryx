@@ -57,10 +57,10 @@ RUN want=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml) \
  && cargo build --release --locked -p genaryx-web
 
 # --- the Go tools the console shells out to ---------------------------------
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS gotools
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS gotools
 # A digest outranks the tag beside it, so a bump that moved the tag alone would
 # keep the old Go under the new name. This line stops that build.
-RUN test "$(go env GOVERSION)" = go1.27.4
+RUN test "$(go env GOVERSION)" = go1.27.5
 ENV GOTOOLCHAIN=auto
 WORKDIR /src
 COPY --from=qryx . ./qryx/
@@ -82,7 +82,7 @@ FROM ghcr.io/taipanbox/tokenfuse:v1.25.0@sha256:3a81dbcd116557eff54aae29e7d68104
 FROM ghcr.io/taipanbox/trailryx-node:v1.6.0@sha256:68c413c2d6d0bd3bde4ad3478e6ee9ebc3a95e5a0d1b26d1d1ca5f588baf20a8 AS trailryx-engine
 
 # --- runtime ----------------------------------------------------------------
-FROM python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates libssl3 \
  && rm -rf /var/lib/apt/lists/* \
