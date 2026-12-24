@@ -349,3 +349,12 @@ Signing in opens the console, at whatever role the session carries. It does
 not by itself run a destructive action: those re-sign in the moment they
 happen, with the operator's passkey, whenever one is enrolled (always, by default). docs/CONSOLE-IDP.md has the full contract
 and the honest limits.
+
+## Felyx through the stack's gateway
+
+- Set `GENARYX_ORG_DOMAIN` (or `GENARYX_COPILOT_AGENT_ID`) to the stack's trust
+  domain. The default agent id is `agent://local/genaryx/felyx`, which a gateway
+  with its own domain treats as a stranger.
+- Felyx's `policies` tool lists what is stored through Wardryx's HTTP API.
+  Policies Wardryx loads from its files are enforced and are read on the
+  Wardryx side.

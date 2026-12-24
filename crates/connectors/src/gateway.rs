@@ -538,7 +538,7 @@ mod tests {
 
     // The exact shape docs/22-key-lifecycle.md describes, parsed offline (no
     // live gateway). A live read against a real gateway is a review-stage
-    // check (README "Not built yet"), not a unit test.
+    // check, not a unit test.
 
     #[test]
     fn full_report_parses_every_field() {
