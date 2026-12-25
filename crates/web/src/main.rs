@@ -12,6 +12,9 @@
 //! Reaching it is the operator's own tunnel (D11). The default bind is
 //! loopback for exactly that reason, and binding wider says so out loud.
 
+// Tests may wait for a command of their own.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
+
 mod auth;
 mod config;
 mod ctx;

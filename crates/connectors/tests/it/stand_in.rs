@@ -41,8 +41,8 @@ pub fn recorded_args(file: &Path) -> Vec<String> {
 /// before it is run can meet once while other tests fork in parallel.
 pub fn is_busy(text: &str) -> bool {
     let text = text.to_ascii_lowercase();
-    // Tests run side by side and share the process's one set of qryx slots.
-    text.contains("text file busy") || text.contains("qryx runs the console allows are in use")
+    // Tests run side by side and share the process's sets of slots.
+    text.contains("text file busy") || text.contains("places the console keeps for it are in use")
 }
 
 /// Run `f` again while it fails only because the stand-in was busy.

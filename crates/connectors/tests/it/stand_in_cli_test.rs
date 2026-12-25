@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use genaryx_connectors::{
-    CostBreakdownRow, IdryxAlert, IdryxClient, IdryxError, QryxClient, QryxError, TokenfuseClient,
-    TokenfuseError, TokenfuseSavings,
+    CostBreakdownRow, IdryxAlert, IdryxClient, IdryxError, MockryxClient, QryxClient, QryxError,
+    TokenfuseClient, TokenfuseError, TokenfuseSavings,
 };
 
 use crate::loopback::{closed_base, serve};
+use genaryx_connectors::bounded::Stopped;
 use genaryx_connectors::slots::Slots;
 
 use crate::stand_in::{recorded_args, retry_busy, scratch_dir, script};
@@ -392,11 +393,17 @@ fn a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict() {
         began.elapsed() < Duration::from_secs(15),
         "the scan was not stopped"
     );
-    assert!(matches!(scan, Err(QryxError::Timeout { .. })), "{scan:?}");
+    assert!(
+        matches!(scan, Err(QryxError::Stopped(Stopped::Late { .. }))),
+        "{scan:?}"
+    );
     assert!(gone(), "the process outlived the answer");
 
     let check = retry_busy(|| q.verify_evidence(Path::new("/e.json"), Some("sha256:00")));
-    assert!(matches!(check, Err(QryxError::Timeout { .. })), "{check:?}");
+    assert!(
+        matches!(check, Err(QryxError::Stopped(Stopped::Late { .. }))),
+        "{check:?}"
+    );
     assert!(gone(), "the process outlived the answer");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -413,7 +420,10 @@ fn a_qryx_that_leaves_its_output_open_is_not_waited_for() {
         began.elapsed() < Duration::from_secs(15),
         "it was waited for"
     );
-    assert!(matches!(scan, Err(QryxError::Timeout { .. })), "{scan:?}");
+    assert!(
+        matches!(scan, Err(QryxError::Stopped(Stopped::Late { .. }))),
+        "{scan:?}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -434,7 +444,7 @@ fn a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing() {
     }
     let second = client(&quick).scan_cbom(Path::new("/src"));
     match &second {
-        Err(e @ QryxError::Busy { limit: 1 }) => assert!(
+        Err(e @ QryxError::Stopped(Stopped::Busy { limit: 1 })) => assert!(
             e.to_string().contains("try again when one has finished"),
             "{e}"
         ),
@@ -446,9 +456,41 @@ fn a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing() {
     );
 
     let first = running.join().expect("the first run");
-    assert!(matches!(first, Err(QryxError::Timeout { .. })), "{first:?}");
+    assert!(
+        matches!(first, Err(QryxError::Stopped(Stopped::Late { .. }))),
+        "{first:?}"
+    );
     assert_eq!(slots.in_use(), 0, "the place comes back when the run ends");
     retry_busy(|| client(&quick).scan_cbom(Path::new("/src"))).expect("a place is free");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Every client that runs a tool runs it under a limit of its own.
+#[test]
+fn a_tool_that_does_not_finish_is_stopped_whoever_runs_it() {
+    let dir = scratch_dir("tools-late");
+    let slow = script(&dir, "slow", "exec sleep 30\n");
+    let limit = Duration::from_secs(1);
+    let started = Instant::now();
+
+    let tokenfuse = TokenfuseClient::new(&slow).with_timeout(limit);
+    let mockryx = MockryxClient::new(&slow).with_timeout(limit);
+    let drill = || mockryx.run(&dir, "http://127.0.0.1:9", None, false, None);
+    let answers = [
+        retry_busy(|| tokenfuse.savings(&dir).map(|_| ())).map_err(|e| e.to_string()),
+        retry_busy(|| tokenfuse.cost_per_action(&dir).map(|_| ())).map_err(|e| e.to_string()),
+        retry_busy(|| tokenfuse.focus_export(&dir, None, None).map(|_| ()))
+            .map_err(|e| e.to_string()),
+        retry_busy(|| drill().map(|_| ())).map_err(|e| e.to_string()),
+    ];
+    for (answer, tool) in answers
+        .iter()
+        .zip(["tokenfuse", "tokenfuse", "tokenfuse", "mockryx"])
+    {
+        let expected = format!("{tool} did not finish in 1s and was stopped");
+        assert_eq!(answer.as_ref().unwrap_err(), &expected);
+    }
+    assert!(started.elapsed() < Duration::from_secs(20), "waited for");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -460,7 +502,7 @@ fn a_qryx_answer_with_no_measure_is_refused() {
     let q = QryxClient::new(&bin).with_timeout(Duration::from_secs(60));
     let raw = retry_busy(|| q.scan_cbom_raw(Path::new("/src")));
     assert!(
-        matches!(raw, Err(QryxError::TooLong { mib: 64 })),
+        matches!(raw, Err(QryxError::Stopped(Stopped::TooLong { mib: 64 }))),
         "{:?}",
         raw.map(|b| b.len())
     );

@@ -6,21 +6,83 @@
 //! console restarts.
 
 use std::io::{Read, Result};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread::{Builder, sleep};
 use std::time::{Duration, Instant};
 
+use crate::slots::{Slot, Slots};
+
 /// The most one stream of one run may hold.
-pub(crate) const MAX_STREAM_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_STREAM_BYTES: u64 = 64 * 1024 * 1024;
 
 const POLL: Duration = Duration::from_millis(10);
 
 /// How long a finished tool's last bytes, or a killed tool's end, are waited for.
 const GRACE: Duration = Duration::from_secs(2);
 
+/// Why a run was given no answer, when the tool itself did not fail. Each reads
+/// on from the tool's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Stopped {
+    /// Not finished in time, and killed. Nothing it printed was read.
+    #[error("did not finish in {limit:?} and was stopped")]
+    Late { limit: Duration },
+    /// It printed more than the console will hold, so nothing of it was read.
+    #[error("answered with more than {mib} MiB, which is more than the console reads")]
+    TooLong { mib: u64 },
+    /// As many as the console allows at once are running. Nothing was started.
+    #[error(
+        "cannot start: all {limit} places the console keeps for it are in use; try again when one has finished"
+    )]
+    Busy { limit: usize },
+}
+
+/// A run that gave no output.
+#[derive(Debug, thiserror::Error)]
+pub enum RunError {
+    /// The tool could not be started, or its pipes could not be read.
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Stopped(#[from] Stopped),
+}
+
+/// Run a tool to its end, at most `limit` long and as one of `slots`. The slot
+/// comes back with the output, to be held for as long as the output is read.
+///
+/// The tools of the estate, the cloud CLIs and `ssh` are run here, and the host's
+/// own commands by [`system`]: clippy refuses `Command::output`,
+/// `Command::status` and `Child::wait_with_output` in this workspace
+/// (`clippy.toml`). Whatever stdin, stdout and stderr `cmd` was given are
+/// replaced: no input, and both outputs read here.
+pub fn output(
+    cmd: &mut Command,
+    limit: Duration,
+    slots: &Slots,
+) -> std::result::Result<(Output, Slot), RunError> {
+    let slot = slots
+        .try_acquire()
+        .map_err(|busy| Stopped::Busy { limit: busy.limit })?;
+    match run(cmd, limit, slot)? {
+        Ended::Finished(output, slot) => Ok((output, slot)),
+        Ended::Late => Err(Stopped::Late { limit }.into()),
+        Ended::TooLong => Err(Stopped::TooLong {
+            mib: MAX_STREAM_BYTES / (1024 * 1024),
+        }
+        .into()),
+    }
+}
+
+/// Run a command of the host itself (`ip`, `wg`, `hostname`), which answers at
+/// once or is stuck. Limited in time and size, not counted.
+pub fn system(cmd: &mut Command) -> std::result::Result<Output, RunError> {
+    output(cmd, Duration::from_secs(30), &Slots::new(1)).map(|(output, _)| output)
+}
+
 /// How a run ended.
-pub(crate) enum Ended<H> {
+enum Ended<H> {
     /// With what was held for the run, given back.
     Finished(Output, H),
     /// Not finished in time, and killed.
@@ -42,7 +104,16 @@ fn drain(pipe: impl Read + Send + 'static) -> Result<Receiver<Result<Option<Vec<
     Ok(rx)
 }
 
+/// Stop a tool and whatever it started. `az` and `gcloud` are scripts around the
+/// program that does the work, and killing the script alone would leave it.
+#[allow(unsafe_code)]
 fn stop(mut child: Child, held: impl Send + 'static) {
+    if let Ok(group) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: `killpg` takes two integers and touches no memory. The group is
+        // the child's own (`process_group(0)` at its start), and the child has not
+        // been waited for, so its id is not yet another process's.
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
     let _ = child.kill();
     see_off(child, held, GRACE);
 }
@@ -68,14 +139,11 @@ fn see_off(mut child: Child, held: impl Send + 'static, grace: Duration) {
 /// leaves another process holding its output open is [`Ended::Late`] too, since
 /// its output has no end; that other process is not killed. `held` is given back
 /// with the output, and otherwise let go when the tool is gone.
-pub(crate) fn run<H: Send + 'static>(
-    cmd: &mut Command,
-    limit: Duration,
-    held: H,
-) -> Result<Ended<H>> {
+fn run<H: Send + 'static>(cmd: &mut Command, limit: Duration, held: H) -> Result<Ended<H>> {
     // A day at most, so that no limit overflows the clock.
     let deadline = Instant::now() + limit.min(Duration::from_secs(86_400));
     let mut child = cmd
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -127,7 +195,6 @@ pub(crate) fn run<H: Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::slots::Slots;
 
     #[test]
     fn a_process_that_outlives_its_stop_keeps_its_place() {
@@ -147,5 +214,19 @@ mod tests {
             sleep(POLL);
         }
         assert_eq!(slots.in_use(), 0, "the place comes back with its end");
+    }
+
+    #[test]
+    fn a_stopped_tool_takes_what_it_started_with_it() {
+        let left = std::env::temp_dir().join(format!("genaryx-left-behind-{}", std::process::id()));
+        let script = format!("(sleep 2; : > '{}') & wait", left.display());
+        let ended = run(
+            Command::new("/bin/sh").args(["-c", &script]),
+            Duration::from_millis(300),
+            (),
+        );
+        assert!(matches!(ended, Ok(Ended::Late)));
+        sleep(Duration::from_secs(3));
+        assert!(!left.exists(), "what the tool started was still running");
     }
 }

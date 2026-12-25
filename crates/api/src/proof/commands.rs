@@ -32,6 +32,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 /// The most candidate text one proof takes.
@@ -197,14 +198,16 @@ impl Drop for Scratch {
     }
 }
 
-fn capped(mut stream: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+fn capped(mut stream: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+    let (tx, rx) = channel();
     std::thread::spawn(move || {
         let mut out = Vec::new();
         let _ = (&mut stream).take(OUTPUT_CAP_BYTES).read_to_end(&mut out);
         // Keep draining so a chatty child is never blocked on a full pipe.
         let _ = std::io::copy(&mut stream, &mut std::io::sink());
-        out
-    })
+        let _ = tx.send(out);
+    });
+    rx
 }
 
 /// What a finished child left.
@@ -249,19 +252,25 @@ pub(crate) fn run_bounded(
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
                 return Err(ProofError::Spawn {
                     detail: Data::bounded(&e.to_string()),
                 });
             }
         }
     };
-    let text = |handle: std::thread::JoinHandle<Vec<u8>>| {
-        String::from_utf8_lossy(&handle.join().unwrap_or_default()).into_owned()
+    // Another process may still hold the output open, so its end has a limit too.
+    let until = deadline.max(Instant::now() + Duration::from_secs(2));
+    let text = |read: Receiver<Vec<u8>>| {
+        read.recv_timeout(until.saturating_duration_since(Instant::now()))
+            .map(|out| String::from_utf8_lossy(&out).into_owned())
+            .map_err(|_| ProofError::Timeout { seconds })
     };
     Ok(Finished {
         exit: status.code(),
-        stdout: text(stdout),
-        stderr: text(stderr),
+        stdout: text(stdout)?,
+        stderr: text(stderr)?,
     })
 }
 

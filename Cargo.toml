@@ -75,6 +75,9 @@ base64 = "0.22.1"
 # those two need, with ChaCha20-Poly1305 and HKDF-SHA256.
 hpke = { version = "0.15.1", default-features = false, features = ["alloc", "getrandom", "x25519", "mlkem", "chacha", "hkdfsha2"] }
 getrandom = "0.2.17"
+# `killpg` alone: a tool that is stopped is stopped with what it started
+# (crates/connectors/src/bounded.rs). Already in the tree through tokio.
+libc = "0.2"
 # The operator's WireGuard peer config as a scannable QR (crates/api/src/
 # remote/wg_operator.rs). Pure Rust and SVG-only on purpose: the console
 # container ships no `qrencode`, and the `image` feature would drag a PNG

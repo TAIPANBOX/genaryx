@@ -343,3 +343,20 @@ fn the_text_of_a_report_is_data() {
     }
     assert_eq!(row["from"], "deny");
 }
+
+#[test]
+fn a_proof_tool_that_leaves_its_output_open_is_not_waited_for() {
+    let started = std::time::Instant::now();
+    let left_open = super::commands::run_bounded(
+        std::path::Path::new("/bin/sh"),
+        &["-c".into(), "sleep 20 & echo done".into()],
+        &[],
+        started + std::time::Duration::from_secs(1),
+        1,
+    );
+    assert!(matches!(
+        left_open,
+        Err(super::commands::ProofError::Timeout { seconds: 1 })
+    ));
+    assert!(started.elapsed() < std::time::Duration::from_secs(15));
+}

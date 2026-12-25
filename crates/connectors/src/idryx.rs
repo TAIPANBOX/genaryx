@@ -46,6 +46,32 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use crate::bounded::{self, RunError, Stopped};
+use crate::slots::{Slot, Slots};
+
+/// How long one `idryx` run may take, and how many go at once.
+const IDRYX_TIMEOUT: Duration = Duration::from_secs(300);
+static RESCAN_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
+
+/// The Agent-BOM of an evidence pack counts apart, so rescans cannot leave a
+/// pack without it.
+static BOM_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
+
+fn run_cli(
+    idryx_bin: &std::path::Path,
+    cmd: &mut std::process::Command,
+    limit: Duration,
+    slots: &Slots,
+) -> Result<(std::process::Output, Slot), IdryxError> {
+    bounded::output(cmd, limit, slots).map_err(|e| match e {
+        RunError::Stopped(why) => IdryxError::Stopped(why),
+        RunError::Io(e) => IdryxError::Cli(format!("spawn {}: {e}", idryx_bin.display())),
+    })
+}
+
 // ---- error -----------------------------------------------------------------
 
 /// Every failure mode an [`IdryxClient`] call can surface. Fail-closed
@@ -71,6 +97,10 @@ pub enum IdryxError {
     /// 404 on any non-root path) or a transport-adjacent gateway error.
     #[error("idryx returned HTTP {status}: {body}")]
     Api { status: u16, body: String },
+
+    /// The console gave idryx no more time, room or place. Never an answer.
+    #[error("idryx {0}")]
+    Stopped(#[from] Stopped),
 
     /// The `idryx detect` batch ([`IdryxClient::rescan`]) failed to spawn or
     /// exited nonzero. Note idryx's exit code does NOT signal findings (it
@@ -292,9 +322,7 @@ impl IdryxClient {
         for (src, path) in loads {
             cmd.arg("--load").arg(format!("{src}:{path}"));
         }
-        let out = cmd
-            .output()
-            .map_err(|e| IdryxError::Cli(format!("spawn {}: {e}", idryx_bin.display())))?;
+        let (out, _slot) = run_cli(idryx_bin, &mut cmd, IDRYX_TIMEOUT, &RESCAN_SLOTS)?;
         if !out.status.success() {
             return Err(IdryxError::Cli(format!(
                 "`idryx detect` exited {}: {}",
@@ -340,9 +368,7 @@ impl IdryxClient {
         for (src, path) in loads {
             cmd.arg("--load").arg(format!("{src}:{path}"));
         }
-        let out = cmd
-            .output()
-            .map_err(|e| IdryxError::Cli(format!("spawn {}: {e}", idryx_bin.display())))?;
+        let (out, _slot) = run_cli(idryx_bin, &mut cmd, IDRYX_TIMEOUT, &BOM_SLOTS)?;
         if !out.status.success() {
             return Err(IdryxError::Cli(format!(
                 "`idryx bom` exited {}: {}",
@@ -447,6 +473,22 @@ mod tests {
             serde_json::from_slice::<Vec<Recommendation>>(b"[]")
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn an_idryx_that_does_not_finish_is_named_as_such() {
+        let bin = std::path::Path::new("/bin/sleep");
+        let mut cmd = std::process::Command::new(bin);
+        let late = run_cli(
+            bin,
+            cmd.arg("20"),
+            Duration::from_millis(200),
+            &Slots::new(1),
+        );
+        assert_eq!(
+            late.expect_err("stopped").to_string(),
+            "idryx did not finish in 200ms and was stopped"
         );
     }
 }

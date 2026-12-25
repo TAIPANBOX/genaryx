@@ -54,9 +54,22 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::bounded::{self, RunError, Stopped};
+use crate::slots::{Slot, Slots};
+
+/// How long one `tokenfuse` run may take.
+const TOKENFUSE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// The copilot's reads, which any viewer may ask for, count apart from the
+/// exports of the evidence packs, so they cannot leave a pack without its cost.
+static READ_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
+static EXPORT_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
 
 // ---- error -----------------------------------------------------------------
 
@@ -70,6 +83,10 @@ pub enum TokenfuseError {
         #[source]
         source: std::io::Error,
     },
+
+    /// The console gave tokenfuse no more time, room or place. Never a figure.
+    #[error("tokenfuse {0}")]
+    Stopped(#[from] Stopped),
 
     /// A subcommand exited nonzero (bad flags, an unreadable traces dir), or
     /// (`sql` only, see this module's doc comment) exited `0` but printed a
@@ -215,12 +232,27 @@ const PER_AGENT_COST_QUERY: &str = "select filed_under as agent_id, count(*) as 
 #[derive(Debug, Clone)]
 pub struct TokenfuseClient {
     bin: PathBuf,
+    timeout: Duration,
+    reads: Slots,
+    exports: Slots,
 }
 
 impl TokenfuseClient {
     /// Construct a client for a resolved `tokenfuse` binary path.
     pub fn new(bin: impl Into<PathBuf>) -> Self {
-        Self { bin: bin.into() }
+        Self {
+            bin: bin.into(),
+            timeout: TOKENFUSE_TIMEOUT,
+            reads: READ_SLOTS.clone(),
+            exports: EXPORT_SLOTS.clone(),
+        }
+    }
+
+    /// The same client with another limit on each run.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     /// `tokenfuse focus-export --traces <traces_dir> --out <tmp.csv> [--from
@@ -262,14 +294,8 @@ impl TokenfuseClient {
             args.push(t);
         }
 
-        let output = std::process::Command::new(&self.bin)
-            .args(&args)
-            .output()
-            .map_err(|source| TokenfuseError::Spawn {
-                bin: self.bin.display().to_string(),
-                source,
-            });
-        let output = match output {
+        let mut cmd = std::process::Command::new(&self.bin);
+        let (output, _slot) = match self.bounded(cmd.args(&args), &self.exports) {
             Ok(o) => o,
             Err(e) => {
                 let _ = std::fs::remove_file(&out_path);
@@ -297,7 +323,7 @@ impl TokenfuseClient {
     /// flag) -> the parsed FinOps savings summary. See [`TokenfuseSavings`]
     /// and this module's doc comment for the parse's shape and fragility.
     pub fn savings(&self, traces_dir: &Path) -> Result<TokenfuseSavings, TokenfuseError> {
-        let output = self.spawn(&["savings"], traces_dir)?;
+        let (output, _slot) = self.spawn(&["savings"], traces_dir)?;
         if !output.status.success() {
             return Err(TokenfuseError::Cli {
                 command: "savings",
@@ -331,7 +357,7 @@ impl TokenfuseClient {
         label_column: &str,
         traces_dir: &Path,
     ) -> Result<Vec<CostBreakdownRow>, TokenfuseError> {
-        let output = self.spawn(&["sql", query], traces_dir)?;
+        let (output, _slot) = self.spawn(&["sql", query], traces_dir)?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         // `tokenfuse sql` exits 0 even when the trace directory does not
@@ -363,21 +389,30 @@ impl TokenfuseClient {
     /// Shell `tokenfuse <args>` with `TOKENFUSE_DATA_DIR` set to `traces_dir`
     /// (the env-var contract `savings`/`sql` both read, confirmed against
     /// `main.rs` - see this module's doc comment). Only [`TokenfuseError::Spawn`]
-    /// can come from this step; the caller inspects the returned `Output`
+    /// and [`TokenfuseError::Stopped`] can come from this step; the caller inspects the returned `Output`
     /// for a nonzero exit or the `sql`-specific exit-0-but-stderr quirk.
     fn spawn(
         &self,
         args: &[&str],
         traces_dir: &Path,
-    ) -> Result<std::process::Output, TokenfuseError> {
-        std::process::Command::new(&self.bin)
-            .args(args)
-            .env("TOKENFUSE_DATA_DIR", traces_dir)
-            .output()
-            .map_err(|source| TokenfuseError::Spawn {
+    ) -> Result<(std::process::Output, Slot), TokenfuseError> {
+        let mut cmd = std::process::Command::new(&self.bin);
+        cmd.args(args).env("TOKENFUSE_DATA_DIR", traces_dir);
+        self.bounded(&mut cmd, &self.reads)
+    }
+
+    fn bounded(
+        &self,
+        cmd: &mut std::process::Command,
+        slots: &Slots,
+    ) -> Result<(std::process::Output, Slot), TokenfuseError> {
+        bounded::output(cmd, self.timeout, slots).map_err(|e| match e {
+            RunError::Stopped(why) => TokenfuseError::Stopped(why),
+            RunError::Io(source) => TokenfuseError::Spawn {
                 bin: self.bin.display().to_string(),
                 source,
-            })
+            },
+        })
     }
 }
 
@@ -1340,6 +1375,37 @@ mod tests {
         assert_eq!(
             parse.to_string(),
             "could not parse tokenfuse savings output: empty output"
+        );
+    }
+
+    #[test]
+    fn a_pack_counts_its_export_apart_from_the_copilots_reads() {
+        let dir = std::env::temp_dir();
+        let mut client = TokenfuseClient::new("/nonexistent/tokenfuse");
+        client.reads = Slots::new(0);
+        for read in [
+            client.savings(&dir).map(|_| ()),
+            client.cost_per_action(&dir).map(|_| ()),
+        ] {
+            assert!(
+                matches!(
+                    read,
+                    Err(TokenfuseError::Stopped(Stopped::Busy { limit: 0 }))
+                ),
+                "{read:?}"
+            );
+        }
+        // The export has a place, and gets as far as the missing binary.
+        let export = client.focus_export(&dir, None, None);
+        assert!(
+            matches!(export, Err(TokenfuseError::Spawn { .. })),
+            "{export:?}"
+        );
+        client.exports = Slots::new(0);
+        let export = client.focus_export(&dir, None, None);
+        assert!(
+            matches!(export, Err(TokenfuseError::Stopped(_))),
+            "{export:?}"
         );
     }
 }

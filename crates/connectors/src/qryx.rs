@@ -52,7 +52,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::bounded::{self, Ended};
+use crate::bounded::{self, RunError, Stopped};
 use crate::slots::{Slot, Slots};
 
 // ---- error -----------------------------------------------------------------
@@ -70,18 +70,10 @@ pub enum QryxError {
         source: std::io::Error,
     },
 
-    /// qryx had not finished within the client's limit and was stopped. Never a
-    /// verdict and never an empty report.
-    #[error("qryx did not finish in {limit:?} and was stopped")]
-    Timeout { limit: Duration },
-
-    /// qryx printed more than the console will hold, so nothing of it was read.
-    #[error("qryx answered with more than {mib} MiB, which is more than the console reads")]
-    TooLong { mib: u64 },
-
-    /// Every qryx run the console allows at once is going. Nothing was started.
-    #[error("all {limit} qryx runs the console allows are in use; try again when one has finished")]
-    Busy { limit: usize },
+    /// The console gave qryx no more time, room or place. Never a report, and
+    /// never a verdict.
+    #[error("qryx {0}")]
+    Stopped(#[from] Stopped),
 
     /// A read subcommand exited nonzero (no gate flags were passed, so this is a
     /// genuine error, not a `--fail-on`/`--policy` signal). Carries the exit
@@ -318,24 +310,14 @@ impl QryxClient {
     /// method's job (read methods treat nonzero as [`QryxError::Cli`];
     /// [`Self::verify_evidence`] reads it as a verdict).
     fn run_raw(&self, args: &[&str]) -> Result<(std::process::Output, Slot), QryxError> {
-        let slot = self
-            .slots
-            .try_acquire()
-            .map_err(|busy| QryxError::Busy { limit: busy.limit })?;
         let mut cmd = std::process::Command::new(&self.bin);
-        match bounded::run(cmd.args(args), self.timeout, slot) {
-            Ok(Ended::Finished(output, slot)) => Ok((output, slot)),
-            Ok(Ended::Late) => Err(QryxError::Timeout {
-                limit: self.timeout,
-            }),
-            Ok(Ended::TooLong) => Err(QryxError::TooLong {
-                mib: bounded::MAX_STREAM_BYTES / (1024 * 1024),
-            }),
-            Err(source) => Err(QryxError::Spawn {
+        bounded::output(cmd.args(args), self.timeout, &self.slots).map_err(|e| match e {
+            RunError::Stopped(why) => QryxError::Stopped(why),
+            RunError::Io(source) => QryxError::Spawn {
                 bin: self.bin.display().to_string(),
                 source,
-            }),
-        }
+            },
+        })
     }
 
     /// Run a read subcommand and parse its `--format <json>` stdout as `T`. A
