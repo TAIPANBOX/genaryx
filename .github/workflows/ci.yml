@@ -19,8 +19,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  core:
-    name: core (rust)
+  # Every core check once, on the clean tree. `teeth` runs beside it, and
+  # `core (rust)`, the required check, is green only when both are.
+  core-fast:
+    name: core fast checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,11 +65,68 @@ jobs:
       - name: no pipe ends in a grep that leaves early
         run: ./scripts/no-reader-leaves-a-pipe-early.sh
 
-      # Last, because it mutates tracked files and restores them. It needs a
-      # clean tree and says so plainly, so it also reports any earlier step
-      # that starts writing into the checkout.
+      # A case that falls in no shard below, or in two, changes no exit code.
+      # This lists the whole run and each shard without running any case.
+      - name: the teeth shards cover every case once
+        run: ./scripts/teeth-shards-cover-every-case.sh
+
+  # The teeth run (invariant 7), split into shards that run in parallel (invariant
+  # 55). Which shard runs which case is scripts/teeth-shards.tsv. Standard
+  # runners: the repository is public.
+  #
+  # Six, from the case times of a run on main (2026-12-24, 260 cases, about 38
+  # minutes in one job): a sixth is a little over six minutes of cases each, on
+  # top of compiling the workspace from the cache.
+  teeth:
+    name: teeth (shard ${{ matrix.shard }} of 6)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      TEETH_SHARD: ${{ matrix.shard }}/6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup component add rustfmt clippy
+
+      # Restore only: the shards mutate the tree and build from it, so none of
+      # them writes the cache the fast job keeps.
+      - name: Restore the cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      # It mutates tracked files and restores them, so it needs a clean tree.
       - name: the gates above can still fail
         run: ./scripts/gates-have-teeth.sh
+
+  # The one required check for this side. `if: always()` makes a needed job that
+  # failed or was cancelled read as red here: a skipped required check reads as
+  # passing.
+  core:
+    name: core (rust)
+    needs: [core-fast, teeth]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: the fast checks and every teeth shard passed
+        env:
+          FAST: ${{ needs.core-fast.result }}
+          TEETH: ${{ needs.teeth.result }}
+        run: |
+          echo "core fast checks: $FAST, teeth (every shard): $TEETH"
+          test "$FAST" = success
+          test "$TEETH" = success
 
   security:
     name: security (cargo audit)

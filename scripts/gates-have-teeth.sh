@@ -57,11 +57,95 @@
 # had been verified BY HAND against the same gate minutes earlier. The hand
 # version and the harness version differ only in how many layers of quoting sit
 # between the text and python, which is exactly the difference nobody sees.
+#
+# IT RUNS IN SHARDS (CLAUDE.md invariant 55)
+#
+# TEETH_SHARD=i/N runs only the cases shard i owns. scripts/teeth-shards.tsv gives
+# each case a shard by name, balanced by the seconds CI measured
+# (scripts/teeth-rebalance.py writes it); a case the map does not name goes by its
+# position, (position - 1) % N + 1, so a new case still runs exactly once. Unset
+# runs every case. scripts/teeth-shards-cover-every-case.sh proves that the shards
+# together run every case once.
+#
+# TEETH_LIST=1 prints each case name this run would run and runs none; TEETH_LIST=gates
+# prints name, tab, gate command. Neither mutates anything, so they need no clean
+# tree and restore() does nothing.
 
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-if [ -n "$(git status --porcelain)" ]; then
+shard_i=""
+shard_n=""
+if [ -n "${TEETH_SHARD:-}" ]; then
+	shard_re='^([1-9][0-9]*)/([1-9][0-9]*)$'
+	if ! [[ "$TEETH_SHARD" =~ $shard_re ]] || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+		printf 'TEETH_SHARD must be i/N with 1 <= i <= N, got: %s\n' "$TEETH_SHARD"
+		exit 2
+	fi
+	shard_i="${BASH_REMATCH[1]}"
+	shard_n="${BASH_REMATCH[2]}"
+fi
+listing=0
+if [ -n "${TEETH_LIST:-}" ]; then
+	listing=1
+	exec 3>&1 1>/dev/null
+fi
+
+map_names=()
+map_shards=()
+if [ -f scripts/teeth-shards.tsv ]; then
+	while IFS=$'\t' read -r map_shard map_secs map_name; do
+		case "$map_shard" in '' | '#'*) continue ;; esac
+		map_names+=("$map_name")
+		map_shards+=("$map_shard")
+	done <scripts/teeth-shards.tsv
+fi
+map_count=${#map_names[@]}
+map_next=0
+case_no=0
+
+# owns <case name>: true when this run runs it. Every case takes a position in a
+# run, a shard and a list alike, so they agree on which case is which. In a
+# listing it prints the name and answers false. The map is in the order the cases
+# are written, so the entry after the last one found is tried before a search.
+owns() {
+	local name="$1" s="" k
+	case_no=$((case_no + 1))
+	if [ -n "$shard_i" ]; then
+		if [ "$map_next" -lt "$map_count" ] && [ "${map_names[$map_next]}" = "$name" ]; then
+			s="${map_shards[$map_next]}"
+			map_next=$((map_next + 1))
+		else
+			k=0
+			while [ "$k" -lt "$map_count" ]; do
+				if [ "${map_names[$k]}" = "$name" ]; then
+					s="${map_shards[$k]}"
+					map_next=$((k + 1))
+					break
+				fi
+				k=$((k + 1))
+			done
+		fi
+		case "$s" in
+		'' | *[!0-9]*) s=$(( (case_no - 1) % shard_n + 1 )) ;;
+		*) if [ "$s" -lt 1 ] || [ "$s" -gt "$shard_n" ]; then s=$(( (case_no - 1) % shard_n + 1 )); fi ;;
+		esac
+		if [ "$s" -ne "$shard_i" ]; then
+			return 1
+		fi
+	fi
+	if [ "$listing" = 1 ]; then
+		if [ "${TEETH_LIST}" = gates ]; then
+			printf '%s\t%s\n' "$name" "${2//$'\n'/ }" >&3
+		else
+			printf '%s\n' "$name" >&3
+		fi
+		return 1
+	fi
+	return 0
+}
+
+if [ "$listing" = 0 ] && [ -n "$(git status --porcelain)" ]; then
 	printf 'this script mutates tracked files, so it needs a clean tree.\n'
 	printf 'commit or stash first; it restores with `git checkout` and cannot\n'
 	printf 'tell your edits from its own.\n'
@@ -76,6 +160,9 @@ fi
 # during a run was created by the run. `-x` is deliberately absent: ignored
 # build output is not ours to delete.
 restore() {
+	if [ "$listing" = 1 ]; then
+		return 0
+	fi
 	git reset -q --hard HEAD 2>/dev/null
 	git clean -fdq 2>/dev/null
 }
@@ -101,6 +188,9 @@ cases=0
 # including one this harness caused itself.
 run_case() {
 	local name="$1" expect="$2" gate="$3" edit="$4" needle="${5:-}"
+	if ! owns "$name" "$gate"; then
+		return 0
+	fi
 	cases=$((cases + 1))
 
 	# The baseline applies to EVERY case, not only the ones expecting a failure.
@@ -121,7 +211,9 @@ run_case() {
 		local key base_out
 		key="$baseline_dir/$(printf '%s' "$gate" | cksum | tr -d ' ')"
 		if [ ! -f "$key" ]; then
+			local began_base=$SECONDS
 			if eval "$gate" >/dev/null 2>&1; then printf 'green' >"$key"; else printf 'red' >"$key"; fi
+			printf 'baseline  %s  %ss\n' "$name" "$((SECONDS - began_base))"
 		fi
 		base_out="$(cat "$key")"
 		if [ "$base_out" = red ]; then
@@ -131,6 +223,7 @@ run_case() {
 		fi
 	fi
 
+	local began=$SECONDS
 	if ! python3 -c "$edit"; then
 		printf 'BROKEN  %s\n        its mutation did not apply, so this case proved nothing\n' "$name"
 		failures=$((failures + 1))
@@ -160,7 +253,7 @@ run_case() {
 		failures=$((failures + 1))
 		printf '%s\n' "$out" | head -4 | sed 's/^/           /'
 	else
-		printf 'ok  %-58s (%s)\n' "$name" "$expect"
+		printf 'ok  %-58s (%s)  %ss\n' "$name" "$expect" "$((SECONDS - began))"
 	fi
 }
 
@@ -1534,8 +1627,73 @@ run_case "invariant 54: a comment beside the pin reworded" pass \
 	"$record_pin_gate" \
 	"$(py 'edit("crates/api/Cargo.toml", "These crates have no third-party dependencies.", "Those crates have no third-party dependencies.")')"
 
+# invariant 55: the teeth run is split into CI shards. The faults in the filter are
+# planted in a COPY of this file, never this one: a case must not rewrite the
+# harness that is running it. The copy exists only after the edit, so those cases
+# skip the baseline (fail_env); the unmutated harness is judged by the first.
+cover='./scripts/teeth-shards-cover-every-case.sh'
+planted="$cover scripts/planted-teeth.sh"
+plant() { py "import shutil
+shutil.copy(\"scripts/gates-have-teeth.sh\", \"scripts/planted-teeth.sh\")
+edit(\"scripts/planted-teeth.sh\", $1, $2)"; }
+
+run_case "teeth-shards: the shards together run every case once" pass \
+	"$cover" \
+	"pass"
+
+run_case "teeth-shards: a filter that drops every fifth case" fail_env \
+	"$planted" \
+	"$(plant "'if [ \"\$s\" -ne \"\$shard_i\" ]; then'" "'if [ \"\$s\" -ne \"\$shard_i\" ] || [ \$(( case_no % 5 )) -eq 0 ]; then'")" \
+	"not a partition"
+
+run_case "teeth-shards: a filter that runs a case in more than one shard" fail_env \
+	"$planted" \
+	"$(plant "'if [ \"\$s\" -ne \"\$shard_i\" ]; then'" "'if [ \"\$s\" -gt \"\$shard_i\" ]; then'")" \
+	"not a partition"
+
+run_case "teeth-shards: the listing prints nothing" fail_env \
+	"$planted" \
+	"$(plant "'printf \'%s\\\\n\' \"\$name\" >&3'" "':'")" \
+	"measured nothing"
+
+run_case "teeth-shards: a matrix that leaves the last shard out" fail \
+	"$cover" \
+	"$(py 'edit(".github/workflows/ci.yml", "shard: [1, 2, 3, 4, 5, 6]", "shard: [1, 2, 3, 4, 5]")')" \
+	"disagrees with itself"
+
+run_case "teeth-shards: the required check stops waiting for the shards" fail \
+	"$cover" \
+	"$(py 'edit(".github/workflows/ci.yml", "needs: [core-fast, teeth]", "needs: [core-fast]")')" \
+	"does not wait for"
+
+run_case "teeth-shards: a red shard leaves the required check green" fail \
+	"$cover" \
+	"$(py 'edit(".github/workflows/ci.yml", "test \"$TEETH\" = success", "true")')" \
+	"does not require"
+
+run_case "teeth-shards: the required check can be skipped" fail \
+	"$cover" \
+	"$(py 'edit(".github/workflows/ci.yml", "    if: always()\n", "")')" \
+	"does not run always"
+
+run_case "teeth-shards: a map line naming a case that does not exist" fail \
+	"$cover" \
+	"$(py 'open("scripts/teeth-shards.tsv", "a").write("1\t5\ta case that was renamed away\n")')" \
+	"names no case"
+
+run_case "teeth-shards: a map that names almost nothing is warned about" fail \
+	'o=$('"$cover"') || exit 0; if grep -q "::warning::" <<<"$o"; then echo warned; false; fi' \
+	"$(py 'p = "scripts/teeth-shards.tsv"
+keep = [l for l in open(p) if l.startswith("#")]
+open(p, "w").write("".join(keep))')" \
+	"warned"
+
+run_case "teeth-shards: a reworded comment is not a fault" pass \
+	"$cover" \
+	"$(py 'edit(".github/workflows/ci.yml", "# The one required check for this side", "# The single required check for this side")')"
+
 echo
-if [ -n "$(git status --porcelain)" ]; then
+if [ "$listing" = 0 ] && [ -n "$(git status --porcelain)" ]; then
 	printf 'FAIL: this script left the tree dirty, so it cannot be trusted about anything above\n'
 	git status --porcelain | head -5
 	exit 1
@@ -1553,7 +1711,11 @@ cov_failures=0
 cov_case() { # name, expect (fail|pass|nothing), command...
 	local name="$1" expect="$2" out rc ok=0 said=0
 	shift 2
+	if ! owns "coverage-floor: $name" "coverage-floor"; then
+		return 0
+	fi
 	cases=$((cases + 1))
+	local began=$SECONDS
 	if out="$("$@" 2>&1)"; then rc=0; else rc=$?; fi
 	if grep -q 'MEASURED NOTHING' <<<"$out"; then said=1; fi
 	case "$expect" in
@@ -1562,7 +1724,7 @@ cov_case() { # name, expect (fail|pass|nothing), command...
 	nothing) if [ "$rc" -ne 0 ] && [ "$said" -eq 1 ]; then ok=1; fi ;;
 	esac
 	if [ "$ok" -eq 1 ]; then
-		printf 'ok    coverage-floor: %s\n' "$name"
+		printf 'ok  coverage-floor: %s (%s)  %ss\n' "$name" "$expect" "$((SECONDS - began))"
 	else
 		printf 'FAIL  coverage-floor: %s (expected %s, exit %s)\n' "$name" "$expect" "$rc"
 		printf '%s\n' "$out" | sed 's/^/      /'
@@ -1610,12 +1772,27 @@ if [ "$cov_failures" -gt 0 ]; then
 fi
 # ---------------------------------------------------------------------------
 
+# The listing is done: what follows reports a run.
+if [ "$listing" = 1 ]; then
+	exit 0
+fi
+
+# A run that owned no case has measured nothing, and must not read as green.
+if [ "$cases" -eq 0 ]; then
+	printf 'no case ran, so this measured NOTHING\n'
+	exit 1
+fi
+scope=""
+if [ -n "$shard_i" ]; then
+	scope=" (shard $shard_i/$shard_n of $case_no)"
+fi
+
 if [ "$failures" -gt 0 ]; then
-	printf '%d of %d cases failed.\n' "$failures" "$cases"
+	printf '%d of %d cases failed%s.\n' "$failures" "$cases" "$scope"
 	printf 'A gate that has quietly stopped catching anything looks exactly like a gate\n'
 	printf 'with nothing to catch, and stays that way until the fault it guards ships.\n'
 	exit 1
 fi
 
-printf 'OK: %d cases. Every gate fails on its own fault, passes on a non-fault,\n' "$cases"
+printf 'OK: %d cases%s. Every gate fails on its own fault, passes on a non-fault,\n' "$cases" "$scope"
 printf '    and refuses to report success when it measured nothing.\n'

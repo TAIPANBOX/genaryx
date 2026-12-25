@@ -57,6 +57,7 @@ the names change per build and stale ones are served forever otherwise.
 ./scripts/record-pin-is-the-image.sh # invariant 54
 ./scripts/readme-numbers.sh          # runs the whole suite; slow
 ./scripts/no-reader-leaves-a-pipe-early.sh  # invariant 45
+./scripts/teeth-shards-cover-every-case.sh  # invariant 55
 ./scripts/gates-have-teeth.sh        # invariant 7; needs a clean tree
 ```
 
@@ -2611,6 +2612,24 @@ an absent invariant.
     neither launcher mounts the trailryx data directory into
     the console or sets the variable yet; a store written by a newer manifest
     format reads unreadable until the pin moves.)*
+
+55. **The teeth run is split into CI shards that together run every case exactly
+    once, and the required check waits for all of them.** `@decided 2026-12-25`:
+    split the longest check into parallel parts. In one job the teeth step took
+    about 38 of the 40 minutes of `core (rust)` (`@measured` the `ci` run on main
+    of 2026-12-24, 260 cases). Now `core (rust)` only sums up the fast checks and
+    six teeth shards. `scripts/teeth-shards.tsv` gives each case its shard by the
+    seconds it took, keeping cases that share a gate command together; a case it
+    does not name goes by its position, so adding a case needs no edit. A case
+    lost in the split changes no exit code, and a red part the required check does
+    not wait for stops no merge.
+    *(gate: `scripts/teeth-shards-cover-every-case.sh`: lists the whole run and
+    each shard with `TEETH_LIST=1`, which runs no case, compares them by name,
+    reads the shard count from the workflow, and requires `core (rust)` to need
+    both parts, run always and require their success. It warns when more than a
+    fifth of the cases are not in the map. Eleven cases `teeth-shards: ...` in
+    `gates-have-teeth.sh`. Not covered: that branch protection still requires the
+    check named `core (rust)`.)*
 
 ## Decisions that have no gate yet
 
