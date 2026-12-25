@@ -469,6 +469,10 @@ fn an_exit_without_the_verdict_on_the_named_key_is_no_pass() {
         ("silent", "exit 0\n".to_string()),
         ("wrapper", format!("echo 'ok {key}'\nexit 0\n")),
         (
+            "another-line",
+            format!("echo 'evidence: not verified (signed by the expected key {key})'\nexit 0\n"),
+        ),
+        (
             "other-key",
             "echo 'evidence: VERIFIED (ed25519, signed by the expected key sha256:ffff)'\n".into(),
         ),
