@@ -86,7 +86,7 @@ function ncscReport(over: Partial<NcscReport> = {}): NcscReport {
       verdict: "not-started",
       criteria: "quantum-vulnerable AND (externally-facing OR long-lived)",
       count: 1,
-      migratedCount: 0,
+      migratedCount: null, migratedMeasured: false, migratedBasis: "not measured: no --baseline was given, and a single scan cannot see what used to be there",
       remainingCount: 1,
       note: "...",
       findings: [],
@@ -187,7 +187,7 @@ describe("milestoneViews", () => {
         verdict: "at-risk",
         criteria: "externally-facing",
         count: 1,
-        migratedCount: 0,
+        migratedCount: null, migratedMeasured: false, migratedBasis: "not measured: no --baseline was given, and a single scan cannot see what used to be there",
         remainingCount: 1,
         note: "",
         findings: [finding({ algorithm: "ECDSA-P256", type: "certificate" })],
@@ -384,7 +384,7 @@ describe("findingExportRows", () => {
         migrationPlanNote: "",
         quantumVulnerableFindings: [finding({ locations: [] })],
       },
-      highestPriority2031: { verdict: "on-track", criteria: "", count: 0, migratedCount: 0, remainingCount: 0, note: "", findings: [] },
+      highestPriority2031: { verdict: "on-track", criteria: "", count: 0, migratedCount: null, migratedMeasured: false, migratedBasis: "not measured: no --baseline was given, and a single scan cannot see what used to be there", remainingCount: 0, note: "", findings: [] },
       fullMigration2035: { verdict: "on-track", count: 0, findings: [] },
     });
     const csv = toCsv(FINDING_EXPORT_COLUMNS, findingExportRows(report), findingExportMeta(report, TAKEN_AT, ENV));
@@ -410,7 +410,7 @@ describe("findingExportMeta", () => {
 
   it("does not cry partial when every milestone with a count carried its list", () => {
     const report = ncscReport({
-      highestPriority2031: { verdict: "on-track", criteria: "", count: 0, migratedCount: 0, remainingCount: 0, note: "", findings: [] },
+      highestPriority2031: { verdict: "on-track", criteria: "", count: 0, migratedCount: null, migratedMeasured: false, migratedBasis: "not measured: no --baseline was given, and a single scan cannot see what used to be there", remainingCount: 0, note: "", findings: [] },
       fullMigration2035: { verdict: "on-track", count: 0, findings: [] },
     });
     expect(caveatsOf(findingExportMeta(report, TAKEN_AT, ENV))).not.toMatch(/PARTIAL/);

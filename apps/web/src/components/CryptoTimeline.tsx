@@ -58,9 +58,8 @@ function MilestoneCard({
  * The PQC readiness timeline (docs/PHASE4.md W1 position 1, the Crypto
  * panel's hero): the three NCSC milestones, each with its verdict
  * (on-track/at-risk/not-started, color-coded) and counts. The 2031 card's
- * "migrated" stat is always `0` in qryx's own report - labeled "not tracked
- * by qryx" rather than shown as real remediation progress (see
- * `cryptoTypes.ts`'s doc comment on `NcscPriority.migratedCount`).
+ * "migrated" stat is a number only when qryx measured it, and "not measured"
+ * otherwise, with qryx's reason in the note.
  */
 export function CryptoTimeline({
   report,
@@ -112,10 +111,10 @@ export function CryptoTimeline({
         verdict={p.verdict}
         stats={[
           { label: "in scope", value: String(p.count) },
-          { label: "migrated", value: `${p.migratedCount} (not tracked by qryx)` },
+          { label: "migrated", value: p.migratedMeasured ? String(p.migratedCount) : "not measured" },
           { label: "remaining", value: String(p.remainingCount) },
         ]}
-        note={p.criteria || undefined}
+        note={[p.criteria, p.migratedBasis && `migrated: ${p.migratedBasis}`].filter(Boolean).join(" · ") || undefined}
       />
       <MilestoneCard
         title="2035 · full migration"

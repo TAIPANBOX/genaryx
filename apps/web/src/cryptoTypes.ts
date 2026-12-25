@@ -61,11 +61,12 @@ export interface NcscPriority {
   verdict: string;
   criteria: string;
   count: number;
-  /** Always `0`: qryx tracks no cross-run remediation state (see
-   * `genaryx_connectors::qryx::NcscPriority::migrated_count`'s doc comment
-   * in `crates/connectors/src/qryx.rs`). Render honestly - never as real
-   * migration progress. */
-  migratedCount: number;
+  /** A figure only when `migratedMeasured`; `null`, or an old qryx's literal
+   * `0`, otherwise. Never render an unmeasured one as a number. */
+  migratedCount: number | null;
+  migratedMeasured: boolean;
+  /** What the count was measured against, or why it was not. */
+  migratedBasis: string;
   remainingCount: number;
   note: string;
   findings: NcscFinding[];
