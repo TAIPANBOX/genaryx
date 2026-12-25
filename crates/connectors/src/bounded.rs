@@ -20,8 +20,9 @@ const POLL: Duration = Duration::from_millis(10);
 const GRACE: Duration = Duration::from_secs(2);
 
 /// How a run ended.
-pub(crate) enum Ended {
-    Finished(Output),
+pub(crate) enum Ended<H> {
+    /// With what was held for the run, given back.
+    Finished(Output, H),
     /// Not finished in time, and killed.
     Late,
     /// More than [`MAX_STREAM_BYTES`] on one stream.
@@ -41,24 +42,37 @@ fn drain(pipe: impl Read + Send + 'static) -> Result<Receiver<Result<Option<Vec<
     Ok(rx)
 }
 
-/// Kill the tool and see it off. One the kernel cannot end yet (blocked on a
-/// dead mount) is left to a thread of its own rather than waited for here.
-fn stop(mut child: Child) {
+fn stop(mut child: Child, held: impl Send + 'static) {
     let _ = child.kill();
-    let until = Instant::now() + GRACE;
+    see_off(child, held, GRACE);
+}
+
+/// Wait for a killed tool to be gone. One the kernel cannot end yet (blocked on
+/// a dead mount) is left to a thread of its own rather than waited for here,
+/// and what was held for the run stays held until the process is gone.
+fn see_off(mut child: Child, held: impl Send + 'static, grace: Duration) {
+    let until = Instant::now() + grace;
     while Instant::now() < until {
         if !matches!(child.try_wait(), Ok(None)) {
             return;
         }
         sleep(POLL);
     }
-    let _ = Builder::new().spawn(move || child.wait());
+    let _ = Builder::new().spawn(move || {
+        let _held = held;
+        child.wait()
+    });
 }
 
 /// [`Command::output`] with a deadline and a ceiling. A tool that exits and
 /// leaves another process holding its output open is [`Ended::Late`] too, since
-/// its output has no end; that other process is not killed.
-pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<Ended> {
+/// its output has no end; that other process is not killed. `held` is given back
+/// with the output, and otherwise let go when the tool is gone.
+pub(crate) fn run<H: Send + 'static>(
+    cmd: &mut Command,
+    limit: Duration,
+    held: H,
+) -> Result<Ended<H>> {
     // A day at most, so that no limit overflows the clock.
     let deadline = Instant::now() + limit.min(Duration::from_secs(86_400));
     let mut child = cmd
@@ -71,7 +85,7 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<Ended> {
     let (stdout, stderr) = match drain(stdout).and_then(|o| Ok((o, drain(stderr)?))) {
         Ok(pipes) => pipes,
         Err(e) => {
-            stop(child);
+            stop(child, held);
             return Err(e);
         }
     };
@@ -80,11 +94,11 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<Ended> {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => sleep(POLL),
             Ok(None) => {
-                stop(child);
+                stop(child, held);
                 return Ok(Ended::Late);
             }
             Err(e) => {
-                stop(child);
+                stop(child, held);
                 return Err(e);
             }
         }
@@ -102,9 +116,34 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<Ended> {
     }
     let stderr = streams.pop().unwrap_or_default();
     let stdout = streams.pop().unwrap_or_default();
-    Ok(Ended::Finished(Output {
+    let output = Output {
         status,
         stdout,
         stderr,
-    }))
+    };
+    Ok(Ended::Finished(output, held))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::slots::Slots;
+
+    #[test]
+    fn a_process_that_outlives_its_stop_keeps_its_place() {
+        let slots = Slots::new(1);
+        let held = slots.try_acquire().expect("a slot");
+        let child = Command::new("/bin/sleep").arg("2").spawn().expect("sleep");
+        let started = Instant::now();
+        see_off(child, held, Duration::ZERO);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "it was waited for"
+        );
+        assert_eq!(slots.in_use(), 1, "the process is still there");
+        while slots.in_use() > 0 && started.elapsed() < Duration::from_secs(20) {
+            sleep(POLL);
+        }
+        assert_eq!(slots.in_use(), 0, "the place comes back with its end");
+    }
 }
