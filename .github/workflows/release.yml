@@ -60,7 +60,7 @@ env:
   IMAGE: ghcr.io/taipanbox/genaryx
   # The four tools the console spawns, each at the commit its release tag
   # names (the peeled commit of `git ls-remote --tags`).
-  QRYX_REF: 912724d6611cf18332c4788d84f9348e6d476a71      # qryx v1.2.0
+  QRYX_REF: d52fa347f43b11e2e45c6b165ffe68aedbce501e      # qryx v1.3.0
   MOCKRYX_REF: 213b18e5ea2652b6db759938fdcc4016bc9bdbaa   # mockryx v0.5.1
   VERDRYX_REF: ab61a745c5b3d920de3951674923fc59ac430ea8   # verdryx v0.3.0
   ENGRAM_REF: 28ad83f9a37f54e23797c833b40921033b04c334    # engram v3.1.0

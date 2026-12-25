@@ -340,6 +340,33 @@ fn qryx_puts_its_flags_before_the_target_and_parses_every_format() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// `tests/fixtures/qryx-1.3.0-ncsc.json` is what qryx 1.3.0 printed for a
+/// one-file target. Its migrated count is `null`, "not measured".
+#[test]
+fn the_ncsc_report_of_the_bundled_qryx_reads_and_keeps_an_unmeasured_count_null() {
+    let dir = scratch_dir("qryx-130");
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/qryx-1.3.0-ncsc.json"
+    );
+    let bin = script(&dir, "qryx", &format!("cat '{fixture}'\n"));
+    let read = retry_busy(|| QryxClient::new(&bin).scan_ncsc(Path::new("/src")));
+    assert!(read.is_ok(), "the report must read: {read:?}");
+    // What the web side receives.
+    let sent = serde_json::to_value(read.expect("read")).expect("json");
+    let p = &sent["highestPriority2031"];
+    assert_eq!(p["migratedCount"], serde_json::Value::Null);
+    assert_eq!(p["migratedMeasured"], false);
+    assert!(
+        p["migratedBasis"]
+            .as_str()
+            .is_some_and(|b| b.starts_with("not measured: no --baseline")),
+        "qryx's reason travels with it: {p}"
+    );
+    assert_eq!(sent["fullMigration2035"]["count"], 1);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn a_qryx_failure_or_unreadable_output_is_an_error_never_an_empty_report() {
     let dir = scratch_dir("qryx-fail");

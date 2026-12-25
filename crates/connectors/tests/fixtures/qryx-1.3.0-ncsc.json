@@ -1,0 +1,58 @@
+{
+  "standard": "NCSC PQC migration timeline (2028/2031/2035)",
+  "generatedAt": "2026-12-25T17:35:34Z",
+  "root": "s",
+  "discovery2028": {
+    "verdict": "on-track",
+    "coverageBySource": {
+      "code": 1
+    },
+    "totalInventoried": 1,
+    "quantumVulnerableCount": 1,
+    "migrationPlanExists": true,
+    "migrationPlanNote": "reuses the qryx migration report's plan (agility.Assess over the asset graph); an asset counts as planned when its algorithm has a recognized migration target",
+    "quantumVulnerableFindings": [
+      {
+        "algorithm": "RSA-2048",
+        "type": "algorithm",
+        "severity": "high",
+        "occurrences": 1,
+        "locations": [
+          "a.go:4"
+        ],
+        "externallyFacing": false,
+        "longLivedData": false,
+        "planned": true
+      }
+    ]
+  },
+  "highestPriority2031": {
+    "verdict": "on-track",
+    "criteria": "quantum-vulnerable AND (externally-facing: an occurrence sourced from a live TLS or SSH probe or an AWS ACM certificate; OR long-lived-data: the asset's primitive is encryption or key-exchange, i.e. subject to harvest-now-decrypt-later)",
+    "count": 0,
+    "migratedCount": null,
+    "migratedMeasured": false,
+    "migratedBasis": "not measured: no --baseline was given, and a single scan cannot see what used to be there",
+    "remainingCount": 0,
+    "note": "remaining = this scan's highest-priority count. migrated = highest-priority assets in the --baseline snapshot of the same target that are no longer in the asset graph at all; without such a baseline it is not measured (null), never 0. An asset is matched by type, algorithm, key size and risk class, the identity the drift diff uses, so one that only moved files is still present, and one still present that no longer meets the criteria is not counted as migrated.",
+    "findings": null
+  },
+  "fullMigration2035": {
+    "verdict": "at-risk",
+    "count": 1,
+    "findings": [
+      {
+        "algorithm": "RSA-2048",
+        "type": "algorithm",
+        "severity": "high",
+        "occurrences": 1,
+        "locations": [
+          "a.go:4"
+        ],
+        "externallyFacing": false,
+        "longLivedData": false,
+        "planned": true
+      }
+    ]
+  }
+}

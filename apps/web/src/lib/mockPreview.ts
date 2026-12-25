@@ -3142,7 +3142,7 @@ function mockNcsc(path: string) {
     generatedAt: new Date().toISOString(),
     root: path || "/root",
     discovery2028: { verdict: "at-risk", coverageBySource: { source: 131, binary: 8, tls: 3 }, totalInventoried: 142, quantumVulnerableCount: 29, migrationPlanExists: false, migrationPlanNote: "no PQC migration plan on file for the externally-facing ECDSA/RSA assets", quantumVulnerableFindings: [F_ECDSA, F_RSA, F_ED] },
-    highestPriority2031: { verdict: "not-started", criteria: "externally-facing with long-lived data", count: 2, migratedCount: 0, remainingCount: 2, note: "RSA-2048 protects long-lived data and is externally facing; migrate to ML-KEM/ML-DSA first", findings: [F_ECDSA, F_RSA] },
+    highestPriority2031: { verdict: "not-started", criteria: "externally-facing with long-lived data", count: 2, migratedCount: null, migratedMeasured: false, migratedBasis: "not measured: no --baseline was given, and a single scan cannot see what used to be there", remainingCount: 2, note: "RSA-2048 protects long-lived data and is externally facing; migrate to ML-KEM/ML-DSA first", findings: [F_ECDSA, F_RSA] },
     fullMigration2035: { verdict: "not-started", count: 29, findings: [F_ECDSA, F_RSA, F_ED] },
   };
 }

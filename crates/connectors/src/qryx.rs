@@ -129,11 +129,17 @@ pub struct NcscPriority {
     #[serde(default)]
     pub criteria: String,
     pub count: i64,
-    /// Always `0`: qryx does not track remediation state across runs; progress
-    /// is the `--baseline` drift / evidence-trail's job, not this report's
-    /// (`ncsc.go:231-236`). The panel must label it accordingly, not show
-    /// "0 migrated" as real progress.
-    pub migrated_count: i64,
+    /// A figure only when [`Self::migrated_measured`]. qryx from 1.2.1 on writes
+    /// `null` for "not measured" (this client gives it no `--baseline`); 1.2.0
+    /// and older write a literal `0` that was never measured.
+    #[serde(default)]
+    pub migrated_count: Option<i64>,
+    /// Absent before 1.2.1, which measured nothing.
+    #[serde(default)]
+    pub migrated_measured: bool,
+    /// What the count was measured against, or why it was not, in qryx's words.
+    #[serde(default)]
+    pub migrated_basis: String,
     pub remaining_count: i64,
     #[serde(default)]
     pub note: String,
@@ -458,8 +464,9 @@ mod tests {
         assert_eq!(f.asset_type, "public-key");
         assert!(f.externally_facing && !f.long_lived_data);
         assert_eq!(f.locations.len(), 2);
-        // 2031 migratedCount is honestly 0 (no cross-run remediation state).
-        assert_eq!(rep.highest_priority_2031.migrated_count, 0);
+        // A 1.2.0 report: the 0 is a literal, so it is not a measured count.
+        assert_eq!(rep.highest_priority_2031.migrated_count, Some(0));
+        assert!(!rep.highest_priority_2031.migrated_measured);
         assert_eq!(rep.highest_priority_2031.remaining_count, 1);
         assert_eq!(rep.full_migration_2035.count, 2);
     }

@@ -86,8 +86,8 @@ fn qryx_live_shapes_ncsc_cbom_evidence() {
                     "unexpected NCSC verdict from real qryx: {verdict:?} - DTO drift"
                 );
             }
-            // migratedCount is always 0 (no cross-run remediation state).
-            assert_eq!(rep.highest_priority_2031.migrated_count, 0);
+            // No --baseline is passed, so no qryx measures the migrated count.
+            assert!(!rep.highest_priority_2031.migrated_measured);
             eprintln!(
                 "qryx_live_shapes: ncsc OK ({} quantum-vulnerable findings deserialized)",
                 rep.discovery_2028.quantum_vulnerable_findings.len()
