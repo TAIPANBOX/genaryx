@@ -47,6 +47,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +65,11 @@ pub enum QryxError {
         #[source]
         source: std::io::Error,
     },
+
+    /// qryx had not finished within the client's limit and was stopped. Never a
+    /// verdict and never an empty report.
+    #[error("qryx did not finish in {seconds} s and was stopped")]
+    Timeout { seconds: u64 },
 
     /// A read subcommand exited nonzero (no gate flags were passed, so this is a
     /// genuine error, not a `--fail-on`/`--policy` signal). Carries the exit
@@ -253,25 +259,41 @@ pub struct VerifyOutcome {
 #[derive(Debug, Clone)]
 pub struct QryxClient {
     bin: PathBuf,
+    timeout: Duration,
 }
+
+/// How long one qryx run may take. A scan of a large tree takes minutes; the
+/// target is the operator's text, so it can also be a tree that never ends.
+pub const QRYX_TIMEOUT: Duration = Duration::from_secs(300);
 
 impl QryxClient {
     /// Construct a client for a resolved `qryx` binary path.
     pub fn new(bin: impl Into<PathBuf>) -> Self {
-        Self { bin: bin.into() }
+        Self {
+            bin: bin.into(),
+            timeout: QRYX_TIMEOUT,
+        }
+    }
+
+    /// The same client with another limit on each run.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     /// Spawn qryx with `args`, returning its raw [`std::process::Output`]. Only a
-    /// spawn failure is an error here; interpreting the exit code is each
+    /// spawn failure and a run past the limit are errors here; interpreting the exit code is each
     /// method's job (read methods treat nonzero as [`QryxError::Cli`];
     /// [`Self::verify_evidence`] reads it as a verdict).
     fn run_raw(&self, args: &[&str]) -> Result<std::process::Output, QryxError> {
-        std::process::Command::new(&self.bin)
-            .args(args)
-            .output()
+        let mut cmd = std::process::Command::new(&self.bin);
+        crate::bounded::output_within(cmd.args(args), self.timeout)
             .map_err(|source| QryxError::Spawn {
                 bin: self.bin.display().to_string(),
                 source,
+            })?
+            .ok_or(QryxError::Timeout {
+                seconds: self.timeout.as_secs(),
             })
     }
 
@@ -378,7 +400,7 @@ impl QryxClient {
     /// file must be signed by; blank is the same as none. With none the key inside
     /// the file is all qryx has, a forger who signs again brings their own, so the
     /// outcome is never `verified`, whichever qryx answers. Every answer is a
-    /// [`VerifyOutcome`]; only a spawn failure is a [`QryxError`].
+    /// [`VerifyOutcome`]; only a spawn failure and a run past the limit are a [`QryxError`].
     pub fn verify_evidence(
         &self,
         file: &Path,

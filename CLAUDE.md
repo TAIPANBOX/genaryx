@@ -2644,8 +2644,20 @@ an absent invariant.
     `a_file_checked_against_no_key_is_never_verified`,
     `an_exit_without_the_verdict_on_the_named_key_is_no_pass`,
     `the_named_signer_reaches_qryx`,
-    `changing_the_file_or_the_key_takes_the_answer_off_the_screen`. Not covered:
-    a time limit on the qryx process.)*
+    `changing_the_file_or_the_key_takes_the_answer_off_the_screen`.)*
+57. **A qryx run has an end, and the panel runs a bounded number of them.**
+    `@decided 2026-12-25`: put a time limit on qryx before the next release. A
+    viewer may ask for a scan and types its target, and the client waited for as
+    long as qryx ran. Every run of `QryxClient` is now killed at `QRYX_TIMEOUT`
+    (five minutes) and answers an error, never a report or a verdict; the Crypto
+    commands run at most `MAX_CONCURRENT_QRYX` at once and refuse the next.
+    *(test: `a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict`,
+    `a_qryx_that_leaves_its_output_open_is_not_waited_for`,
+    `a_long_qryx_answer_arrives_whole`,
+    `a_qryx_run_past_the_limit_is_refused_and_a_gone_caller_frees_nothing`. Not
+    covered: a process qryx itself leaves behind is not killed, and a scan or a
+    check starts none; the evidence pack and the copilot run qryx under the time limit but
+    outside the count.)*
 
 ## Decisions that have no gate yet
 

@@ -83,6 +83,7 @@
 //! `savings_breakdown`/`cost_per_action` tools read through these; see
 //! `crates/copilot/src/tools/optimize.rs`.
 
+mod bounded;
 mod cloud_cli;
 mod cloud_rest;
 mod cloud_sse;
@@ -136,7 +137,7 @@ pub use mockryx::{
 };
 pub use qryx::{
     EvidenceReport, EvidenceSummary, NcscDiscovery, NcscFinding, NcscFullMigration, NcscPriority,
-    NcscReport, QryxClient, QryxError, Signature as QryxSignature, VerifyOutcome,
+    NcscReport, QRYX_TIMEOUT, QryxClient, QryxError, Signature as QryxSignature, VerifyOutcome,
 };
 pub use sse_decoder::{SseDecoder, SseEvent};
 pub use ssh::{SshClient, SshError, SshTarget};
