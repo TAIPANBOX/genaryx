@@ -1,0 +1,32 @@
+Feature: A Qryx run has an end
+  Anyone who may view the console may ask for a scan, and the target is theirs to
+  type. A run that never ends must not stay on the server.
+
+  # @test:a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict
+  # @test:a_qryx_that_leaves_its_output_open_is_not_waited_for
+  Scenario: Qryx does not finish
+    Given a target that Qryx cannot get to the end of
+    When the time limit passes
+    Then the Qryx process is stopped
+    And the operator reads that it did not finish, never a report or a verdict
+
+  # @test:a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing
+  # @test:every_qryx_client_has_the_limit_and_counts_in_one_set
+  # @test:a_process_that_outlives_its_stop_keeps_its_place
+  # @test:a_pack_counts_its_qryx_runs_apart_from_the_scans
+  Scenario: Too many runs at once
+    Given as many Qryx runs as the console allows
+    When one more is asked for
+    Then it is refused at once, and says to try again
+
+  # @test:a_long_qryx_answer_arrives_whole
+  Scenario: A long report
+    Given a report longer than a pipe holds
+    When Qryx finishes in time
+    Then the whole report arrives
+
+  # @test:a_qryx_answer_with_no_measure_is_refused
+  Scenario: A report too large to hold
+    Given a report larger than the console reads
+    When Qryx prints it
+    Then it is refused, never cut short and shown

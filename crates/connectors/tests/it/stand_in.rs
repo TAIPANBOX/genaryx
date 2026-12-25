@@ -40,7 +40,9 @@ pub fn recorded_args(file: &Path) -> Vec<String> {
 /// has open for writing ("text file busy"), which a script written a moment
 /// before it is run can meet once while other tests fork in parallel.
 pub fn is_busy(text: &str) -> bool {
-    text.to_ascii_lowercase().contains("text file busy")
+    let text = text.to_ascii_lowercase();
+    // Tests run side by side and share the process's one set of qryx slots.
+    text.contains("text file busy") || text.contains("qryx runs the console allows are in use")
 }
 
 /// Run `f` again while it fails only because the stand-in was busy.

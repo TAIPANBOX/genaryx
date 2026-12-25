@@ -874,13 +874,13 @@ run_case "invariant 40: an empty candidate is run" fail \
 	"a_candidate_that_cannot_be_given_is_refused_before_anything_runs"
 
 run_case "invariant 40: the limit on proofs in flight is ignored" fail \
-	"$proof_gate" \
-	"$(py 'edit("crates/api/src/proof/slots.rs", "(n < limit).then_some(n + 1)", "Some(n + 1)")')" \
+	"cargo test -q -p genaryx-connectors --lib slots" \
+	"$(py 'edit("crates/connectors/src/slots.rs", "(n < limit).then_some(n + 1)", "Some(n + 1)")')" \
 	"slots_hand_out_exactly_their_limit"
 
 run_case "invariant 40: a slot is never given back" fail \
-	"$proof_gate" \
-	"$(py 'edit("crates/api/src/proof/slots.rs", "self.in_use.fetch_sub(1, Ordering::AcqRel);", "let _ = &self.in_use;")')" \
+	"cargo test -q -p genaryx-connectors --lib slots" \
+	"$(py 'edit("crates/connectors/src/slots.rs", "self.in_use.fetch_sub(1, Ordering::AcqRel);", "let _ = &self.in_use;")')" \
 	"a_released_slot_is_taken_again"
 
 run_case "invariant 40: a busy slot runs its proof anyway" fail \

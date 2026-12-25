@@ -47,8 +47,13 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::bounded::{self, Ended};
+use crate::slots::{Slot, Slots};
 
 // ---- error -----------------------------------------------------------------
 
@@ -64,6 +69,19 @@ pub enum QryxError {
         #[source]
         source: std::io::Error,
     },
+
+    /// qryx had not finished within the client's limit and was stopped. Never a
+    /// verdict and never an empty report.
+    #[error("qryx did not finish in {limit:?} and was stopped")]
+    Timeout { limit: Duration },
+
+    /// qryx printed more than the console will hold, so nothing of it was read.
+    #[error("qryx answered with more than {mib} MiB, which is more than the console reads")]
+    TooLong { mib: u64 },
+
+    /// Every qryx run the console allows at once is going. Nothing was started.
+    #[error("all {limit} qryx runs the console allows are in use; try again when one has finished")]
+    Busy { limit: usize },
 
     /// A read subcommand exited nonzero (no gate flags were passed, so this is a
     /// genuine error, not a `--fail-on`/`--policy` signal). Carries the exit
@@ -253,32 +271,79 @@ pub struct VerifyOutcome {
 #[derive(Debug, Clone)]
 pub struct QryxClient {
     bin: PathBuf,
+    timeout: Duration,
+    slots: Slots,
 }
+
+/// How long one qryx run may take. A scan of a large tree takes minutes; the
+/// target is the operator's text, so it can also be a tree that never ends.
+pub const QRYX_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// How many qryx processes the console runs at once for the Crypto panel and
+/// the copilot together. One Scan starts two. The evidence pack counts apart.
+pub const MAX_CONCURRENT_QRYX: usize = 6;
+
+/// The set a client counts in unless it is given another.
+static QRYX_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(MAX_CONCURRENT_QRYX));
 
 impl QryxClient {
     /// Construct a client for a resolved `qryx` binary path.
     pub fn new(bin: impl Into<PathBuf>) -> Self {
-        Self { bin: bin.into() }
+        Self {
+            bin: bin.into(),
+            timeout: QRYX_TIMEOUT,
+            slots: QRYX_SLOTS.clone(),
+        }
     }
 
-    /// Spawn qryx with `args`, returning its raw [`std::process::Output`]. Only a
-    /// spawn failure is an error here; interpreting the exit code is each
+    /// The set this client counts its runs in.
+    pub fn slots(&self) -> &Slots {
+        &self.slots
+    }
+
+    /// The same client counting its runs in a set of its own.
+    pub fn with_slots(mut self, slots: Slots) -> Self {
+        self.slots = slots;
+        self
+    }
+
+    /// The same client with another limit on each run.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// Spawn qryx with `args`, returning its raw [`std::process::Output`]. A
+    /// run that did not start or did not end by itself is an error here; interpreting the exit code is each
     /// method's job (read methods treat nonzero as [`QryxError::Cli`];
     /// [`Self::verify_evidence`] reads it as a verdict).
-    fn run_raw(&self, args: &[&str]) -> Result<std::process::Output, QryxError> {
-        std::process::Command::new(&self.bin)
-            .args(args)
-            .output()
-            .map_err(|source| QryxError::Spawn {
+    fn run_raw(&self, args: &[&str]) -> Result<(std::process::Output, Slot), QryxError> {
+        let slot = self
+            .slots
+            .try_acquire()
+            .map_err(|busy| QryxError::Busy { limit: busy.limit })?;
+        let mut cmd = std::process::Command::new(&self.bin);
+        match bounded::run(cmd.args(args), self.timeout, slot) {
+            Ok(Ended::Finished(output, slot)) => Ok((output, slot)),
+            Ok(Ended::Late) => Err(QryxError::Timeout {
+                limit: self.timeout,
+            }),
+            Ok(Ended::TooLong) => Err(QryxError::TooLong {
+                mib: bounded::MAX_STREAM_BYTES / (1024 * 1024),
+            }),
+            Err(source) => Err(QryxError::Spawn {
                 bin: self.bin.display().to_string(),
                 source,
-            })
+            }),
+        }
     }
 
     /// Run a read subcommand and parse its `--format <json>` stdout as `T`. A
     /// nonzero exit (no gate flags are passed) is a genuine error.
     fn run_json<T: serde::de::DeserializeOwned>(&self, args: &[&str]) -> Result<T, QryxError> {
-        Ok(serde_json::from_slice(&self.run_bytes(args)?)?)
+        // The slot is held while the answer is read, too.
+        let (bytes, _slot) = self.run_bytes(args)?;
+        Ok(serde_json::from_slice(&bytes)?)
     }
 
     /// Run a read subcommand and return its raw stdout bytes VERBATIM (a nonzero
@@ -287,15 +352,15 @@ impl QryxClient {
     /// the exact bytes its embedded digest/signature was computed over -
     /// re-serializing a parsed DTO would change the byte stream and break
     /// `qryx verify-evidence`.
-    fn run_bytes(&self, args: &[&str]) -> Result<Vec<u8>, QryxError> {
-        let out = self.run_raw(args)?;
+    fn run_bytes(&self, args: &[&str]) -> Result<(Vec<u8>, Slot), QryxError> {
+        let (out, slot) = self.run_raw(args)?;
         if !out.status.success() {
             return Err(QryxError::Cli {
                 code: out.status.code().unwrap_or(-1),
                 stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
             });
         }
-        Ok(out.stdout)
+        Ok((out.stdout, slot))
     }
 
     /// `qryx scan --format ncsc <path>` -> the [`NcscReport`] PQC timeline.
@@ -316,7 +381,7 @@ impl QryxClient {
     /// Evidence Center to capture verbatim.
     pub fn scan_cbom_raw(&self, path: &Path) -> Result<Vec<u8>, QryxError> {
         let p = path.to_string_lossy();
-        self.run_bytes(&["scan", "--format", "cbom", "--", &p])
+        Ok(self.run_bytes(&["scan", "--format", "cbom", "--", &p])?.0)
     }
 
     /// `qryx scan --format evidence [--sign-key <pem>] <path>` -> the CNSA
@@ -339,7 +404,7 @@ impl QryxClient {
             }
             None => vec!["scan", "--format", "evidence", "--", &p],
         };
-        self.run_bytes(&args)
+        Ok(self.run_bytes(&args)?.0)
     }
 
     /// `qryx scan --format evidence [--sign-key <pem>] <path>` -> the
@@ -378,7 +443,7 @@ impl QryxClient {
     /// file must be signed by; blank is the same as none. With none the key inside
     /// the file is all qryx has, a forger who signs again brings their own, so the
     /// outcome is never `verified`, whichever qryx answers. Every answer is a
-    /// [`VerifyOutcome`]; only a spawn failure is a [`QryxError`].
+    /// [`VerifyOutcome`]; only a run that did not start or did not end by itself is a [`QryxError`].
     pub fn verify_evidence(
         &self,
         file: &Path,
@@ -391,7 +456,7 @@ impl QryxClient {
             args.extend(["--signer", s]);
         }
         args.extend(["--", &f]);
-        let out = self.run_raw(&args)?;
+        let (out, _slot) = self.run_raw(&args)?;
         let signer_unchecked = signer.is_none() && matches!(out.status.code(), Some(0 | 4));
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -428,6 +493,17 @@ mod tests {
     // The exact shapes qryx's ncsc.go / evidence.go emit, parsed offline (no
     // live qryx). A live scan + verify against a real built qryx binary lives in
     // tests/qryx_test.rs, skip-gracefully when qryx is absent.
+
+    #[test]
+    fn every_qryx_client_has_the_limit_and_counts_in_one_set() {
+        assert_eq!(QRYX_TIMEOUT, Duration::from_secs(300));
+        assert_eq!(MAX_CONCURRENT_QRYX, 6);
+        let (panel, copilot) = (QryxClient::new("/x/qryx"), QryxClient::new("/y/qryx"));
+        assert_eq!(panel.timeout, QRYX_TIMEOUT);
+        assert_eq!(panel.slots.limit(), MAX_CONCURRENT_QRYX);
+        let _one = panel.slots.try_acquire().expect("a slot");
+        assert!(copilot.slots.in_use() >= 1, "one set, not one a client");
+    }
 
     #[test]
     fn ncsc_report_parses_all_three_milestones() {

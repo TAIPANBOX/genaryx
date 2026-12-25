@@ -31,8 +31,8 @@
 //! real side effects on the filesystem outside the console (temp files qryx
 //! itself may write) but never touches any TAIPANBOX plane's state.
 //!
-//! Every qryx call is a synchronous process spawn+wait
-//! (`std::process::Command::output`, blocking IO) - run inside
+//! Every qryx call is a synchronous process spawn+wait (blocking IO), which
+//! the client bounds in time and in number - run inside
 //! `spawn_blocking`, mirroring `identity::commands::identity_rescan`'s
 //! identical discipline for `idryx detect`.
 
