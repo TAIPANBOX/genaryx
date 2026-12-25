@@ -111,7 +111,7 @@ export interface EvidenceSummary {
 }
 
 /** Mirrors `genaryx_connectors::EvidenceReport` (`--format evidence`) - a
- * CNSA 2.0 compliance attestation with a self-verifying digest and an
+ * CNSA 2.0 compliance attestation with a digest of its own content and an
  * optional detached signature. `assets` is kept untyped, same as the Rust
  * side: a large, display-only CNSA-per-asset shape. */
 export interface EvidenceReport {

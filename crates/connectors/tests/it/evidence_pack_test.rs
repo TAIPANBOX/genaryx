@@ -169,7 +169,7 @@ async fn every_source_lands_as_an_artifact_or_as_a_named_missing_one() {
     assert!(
         a[1].verify_status
             .as_deref()
-            .is_some_and(|s| s.contains("ML-DSA signature")),
+            .is_some_and(|s| s.contains("`qryx verify-evidence --signer")),
         "{:?}",
         a[1].verify_status
     );

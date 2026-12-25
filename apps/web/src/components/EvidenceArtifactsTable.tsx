@@ -13,20 +13,20 @@ function shortSha256(sha256: string): string {
 }
 
 /** A verify-status string's tone, keyed on qryx's/the audit chain's own
- * wording (`"VERIFIED"`/`"self-verifying"` vs `"BROKEN"`/`"NOT"`) - free text
+ * wording (`"VERIFIED"` vs `"BROKEN"`/`"NOT"`) - free text
  * from the tool itself, not a closed enum, so this is a best-effort read,
  * never a claim the console independently re-verified anything. */
 function verifyTone(status: string): string {
   const lower = status.toLowerCase();
   if (lower.includes("broken") || lower.includes("not verified")) return "var(--sev-high)";
-  if (lower.includes("verified") || lower.includes("self-verifying")) return "var(--sev-low)";
+  if (lower.includes("verified")) return "var(--sev-low)";
   return "var(--faint)";
 }
 
 /**
  * The evidence pack's artifact table (docs/PHASE4.md W3): name, source,
  * short sha256, size, and the artifact's OWN verify status where present
- * (Qryx's self-verifying digest/signature, the Cloud audit-chain verdict) -
+ * (how to check a Qryx evidence file, the Cloud audit-chain verdict) -
  * `null` renders as a plain dash, never a fabricated "unverified" claim (an
  * artifact with no self-verification story, like the FOCUS CSV or the
  * Agent-BOM, simply has none).

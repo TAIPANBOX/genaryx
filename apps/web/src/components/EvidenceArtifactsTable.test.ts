@@ -52,7 +52,7 @@ describe("the evidence pack's artifact table", () => {
 
   it.each([
     ["VERIFIED", "var(--sev-low)"],
-    ["self-verifying", "var(--sev-low)"],
+    ["unsigned: `qryx verify-evidence` refuses it", "var(--faint)"],
     ["BROKEN chain", "var(--sev-high)"],
     ["NOT verified", "var(--sev-high)"],
     ["pending", "var(--faint)"],

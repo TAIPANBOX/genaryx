@@ -2038,7 +2038,8 @@ mod tests {
     }
 
     /// The key the operator names reaches qryx's own command line. `echo` stands
-    /// in for qryx: it prints the arguments it was given and exits 0.
+    /// in for qryx: it prints the arguments it was given and exits 0, which is
+    /// not qryx's verdict, so it is never read as one.
     #[tokio::test]
     async fn the_named_signer_reaches_qryx() {
         use genaryx_api::crypto::state::{CryptoClient, CryptoInner};
@@ -2055,7 +2056,7 @@ mod tests {
             a.body["message"],
             "verify-evidence --signer sha256:ab -- /e.json"
         );
-        assert_eq!(a.body["verified"], true);
+        assert_eq!(a.body["verified"], false);
         for unnamed in [
             json!({ "file": "/e.json" }),
             json!({ "file": "/e.json", "signer": null }),

@@ -276,7 +276,7 @@ export function EvidenceView() {
 
         <SourceRow
           label="Qryx"
-          detail="CNSA crypto evidence (self-verifying digest) + the CBOM inventory"
+          detail="CNSA crypto evidence (with its digest) + the CBOM inventory"
           checked={includeQryx}
           available={qryxAvailable}
           hint={evidenceReady ? `qryx binary not found (looked at ${evidenceStatus.qryx_bin ?? "~/.taipan/bin/qryx"})` : ""}

@@ -172,10 +172,12 @@ function PathInput({
   value,
   onChange,
   placeholder,
+  disabled = false,
 }: {
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
+  disabled?: boolean;
 }) {
   return (
     <input
@@ -191,6 +193,7 @@ function PathInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
+      disabled={disabled}
       spellCheck={false}
     />
   );
@@ -250,6 +253,14 @@ export function CryptoEvidence({ defaultPath, environment }: { defaultPath: stri
       setVerifying(false);
     }
   }, [verifyPath, signer]);
+
+  // An answer is about the file and the key it was asked for: changing either
+  // takes it off the screen, and neither changes while qryx is running.
+  const edited = (set: (next: string) => void) => (next: string) => {
+    set(next);
+    setOutcome(null);
+    setVerifyError(null);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -355,11 +366,12 @@ export function CryptoEvidence({ defaultPath, environment }: { defaultPath: stri
         <span className="text-[11.5px]" style={{ color: "var(--dim)", lineHeight: 1.6 }}>
           Verify a saved evidence JSON file&apos;s digest and signature - a file already on disk (e.g. from a previous
           qryx run), not necessarily the bundle built above. Name the key you expect it to be signed by: without it the
-          check shows only that the file agrees with the key inside it, not who signed it.
+          check shows only that the file agrees with the key inside it, not who signed it. Take the
+          fingerprint from whoever signed the file, not from the file.
         </span>
         <div className="flex items-center gap-2">
-          <PathInput value={verifyPath} onChange={setVerifyPath} placeholder="/path/to/evidence.json" />
-          <PathInput value={signer} onChange={setSigner} placeholder="expected signer, sha256:..." />
+          <PathInput value={verifyPath} onChange={edited(setVerifyPath)} placeholder="/path/to/evidence.json" disabled={verifying} />
+          <PathInput value={signer} onChange={edited(setSigner)} placeholder="expected signer, sha256:..." disabled={verifying} />
           <button
             type="button"
             className="icon-btn"

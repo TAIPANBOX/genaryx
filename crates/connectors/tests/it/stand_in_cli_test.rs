@@ -287,7 +287,7 @@ fn qryx_puts_its_flags_before_the_target_and_parses_every_format() {
     let args = || recorded_args(&sidecar(&bin, "args"));
 
     let ncsc = retry_busy(|| q.scan_ncsc(target)).expect("ncsc");
-    assert_eq!(args(), ["scan", "--format", "ncsc", "/src"]);
+    assert_eq!(args(), ["scan", "--format", "ncsc", "--", "/src"]);
     assert_eq!(ncsc.discovery_2028.verdict, "at-risk");
     assert!(
         ncsc.discovery_2028.quantum_vulnerable_findings.is_empty(),
@@ -316,6 +316,7 @@ fn qryx_puts_its_flags_before_the_target_and_parses_every_format() {
             "evidence",
             "--sign-key",
             "/keys/mldsa.pem",
+            "--",
             "/src"
         ]
     );
@@ -325,16 +326,16 @@ fn qryx_puts_its_flags_before_the_target_and_parses_every_format() {
         Some("ml-dsa-65")
     );
     retry_busy(|| q.scan_evidence(target, None)).expect("unsigned evidence");
-    assert_eq!(args(), ["scan", "--format", "evidence", "/src"]);
+    assert_eq!(args(), ["scan", "--format", "evidence", "--", "/src"]);
 
     let raw = retry_busy(|| q.scan_evidence_raw(target, Some(key))).expect("raw evidence");
     assert!(raw.starts_with(b"{\"tool\":\"qryx\""));
     assert_eq!(args()[3], "--sign-key");
     retry_busy(|| q.scan_evidence_raw(target, None)).expect("raw unsigned");
-    assert_eq!(args(), ["scan", "--format", "evidence", "/src"]);
+    assert_eq!(args(), ["scan", "--format", "evidence", "--", "/src"]);
 
     let agents = retry_busy(|| q.agents_evidence(target)).expect("agents");
-    assert_eq!(args(), ["agents", "--format", "evidence", "/src"]);
+    assert_eq!(args(), ["agents", "--format", "evidence", "--", "/src"]);
     assert_eq!(agents.digest, "sha256:00ff");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -373,7 +374,7 @@ fn verify_evidence_reads_the_exit_code_as_the_verdict() {
         "qryx",
         "printf '%s\\n' \"$@\" > \"$0.args\"\n\
          for f; do :; done\n\
-         if [ \"$f\" = \"/good.json\" ]; then echo 'evidence: VERIFIED (ml-dsa-65)'; exit 0; fi\n\
+         if [ \"$f\" = \"/good.json\" ]; then echo 'evidence: VERIFIED (ml-dsa-65, signed by the expected key sha256:0123456789abcdef)'; exit 0; fi\n\
          echo 'evidence: digest mismatch' >&2\nexit 1\n",
     );
     let q = QryxClient::new(&bin);
@@ -388,7 +389,10 @@ fn verify_evidence_reads_the_exit_code_as_the_verdict() {
     );
     assert!(good.verified);
     assert!(!good.signer_unchecked);
-    assert_eq!(good.message, "evidence: VERIFIED (ml-dsa-65)");
+    assert_eq!(
+        good.message,
+        "evidence: VERIFIED (ml-dsa-65, signed by the expected key sha256:0123456789abcdef)"
+    );
     let bad =
         retry_busy(|| q.verify_evidence(Path::new("/bad.json"), Some("sha256:0123456789abcdef")))
             .expect("verdict");
@@ -451,6 +455,49 @@ fn a_file_checked_against_no_key_is_never_verified() {
     })
     .expect("verdict");
     assert!(!o.verified && !o.signer_unchecked);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// VERIFIED needs qryx's own verdict line about the key that was named, not
+/// only exit 0. A process that dies or answers another code is neither a pass
+/// nor a consistent file.
+#[test]
+fn an_exit_without_the_verdict_on_the_named_key_is_no_pass() {
+    let dir = scratch_dir("qryx-odd");
+    let key = "sha256:0123456789abcdef";
+    let cases = [
+        ("silent", "exit 0\n".to_string()),
+        ("wrapper", format!("echo 'ok {key}'\nexit 0\n")),
+        (
+            "other-key",
+            "echo 'evidence: VERIFIED (ed25519, signed by the expected key sha256:ffff)'\n".into(),
+        ),
+        (
+            "says-so-but-fails",
+            format!(
+                "echo 'evidence: VERIFIED (ed25519, signed by the expected key {key})'\nexit 1\n"
+            ),
+        ),
+        ("killed", "kill -9 $$\n".to_string()),
+        ("two", "exit 2\n".to_string()),
+    ];
+    for (name, body) in &cases {
+        let q = QryxClient::new(script(&dir, name, body));
+        let o = retry_busy(|| q.verify_evidence(Path::new("/e.json"), Some(key))).expect("verdict");
+        assert!(
+            !o.verified,
+            "{name}: no verdict on the named key, so no pass"
+        );
+        assert!(!o.signer_unchecked, "{name}: a key was named");
+    }
+    for name in ["killed", "two"] {
+        let q = QryxClient::new(dir.join(name));
+        let o = retry_busy(|| q.verify_evidence(Path::new("/e.json"), None)).expect("verdict");
+        assert!(
+            !o.verified && !o.signer_unchecked,
+            "{name}: qryx found nothing consistent"
+        );
+    }
     std::fs::remove_dir_all(&dir).ok();
 }
 

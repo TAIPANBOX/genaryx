@@ -170,8 +170,9 @@ describe("the demo's agent commands change the agent and say what changed", () =
 
 describe("the demo's read commands answer a fixed shape", () => {
   it("the_on_demand_scans_and_builds_answer_without_a_box", async () => {
-    const verify = await mockInvoke<{ verified: boolean; message: string }>("crypto_verify_evidence");
+    const verify = await mockInvoke<{ verified: boolean; signer_unchecked: boolean; message: string }>("crypto_verify_evidence");
     expect(verify.verified).toBe(false);
+    expect(verify.signer_unchecked).toBe(false);
     expect(verify.message).toMatch(/not signed/);
     for (const cmd of [
       "record_status",
