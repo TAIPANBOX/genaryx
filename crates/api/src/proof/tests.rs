@@ -356,7 +356,7 @@ fn a_proof_tool_that_leaves_its_output_open_is_not_waited_for() {
     );
     assert!(matches!(
         left_open,
-        Err(super::ProofError::Timeout { seconds: 1 })
+        Err(super::commands::ProofError::Timeout { seconds: 1 })
     ));
     assert!(started.elapsed() < std::time::Duration::from_secs(15));
 }
