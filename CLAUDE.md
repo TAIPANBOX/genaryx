@@ -2566,8 +2566,8 @@ an absent invariant.
     trailryx's own `decode_manifest`, refuses one whose name and contents name
     different segments, and computes the root with trailryx's `ShardTree` and
     `StoreTree`, the node's `current_root`. The crates are a git dependency
-    pinned to the commit of trailryx v1.6.0, and the image copies
-    `trailryx-node` and `trailryx-verify` from `trailryx-node:v1.6.0` by digest.
+    pinned to the commit of trailryx v1.9.0, and the image copies
+    `trailryx-node` and `trailryx-verify` from `trailryx-node:v1.9.0` by digest.
     The root's signature is `signing/signed/<root>` (exactly `generated_at`,
     `algorithm=es384`, a 97-byte uncompressed P-384 key, a 96-byte signature),
     shown as on file with the key's fingerprint; `signing/pending/<root>` is

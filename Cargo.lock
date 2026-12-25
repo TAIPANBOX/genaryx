@@ -980,7 +980,7 @@ dependencies = [
 
 [[package]]
 name = "genaryx-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1005,7 +1005,7 @@ dependencies = [
 
 [[package]]
 name = "genaryx-connectors"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "genaryx-copilot"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1042,7 +1042,7 @@ dependencies = [
 
 [[package]]
 name = "genaryx-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -1057,7 +1057,7 @@ dependencies = [
 
 [[package]]
 name = "genaryx-signing"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "genaryx-core",
@@ -1074,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "genaryx-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -3283,24 +3283,24 @@ dependencies = [
 
 [[package]]
 name = "trailryx-contracts"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-record",
 ]
 
 [[package]]
 name = "trailryx-crypto"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-record",
 ]
 
 [[package]]
 name = "trailryx-index"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-crypto",
  "trailryx-record",
@@ -3308,8 +3308,8 @@ dependencies = [
 
 [[package]]
 name = "trailryx-journal"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-crypto",
  "trailryx-record",
@@ -3318,8 +3318,8 @@ dependencies = [
 
 [[package]]
 name = "trailryx-publish"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-contracts",
  "trailryx-crypto",
@@ -3329,13 +3329,13 @@ dependencies = [
 
 [[package]]
 name = "trailryx-record"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 
 [[package]]
 name = "trailryx-sign"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-crypto",
  "trailryx-record",
@@ -3343,13 +3343,13 @@ dependencies = [
 
 [[package]]
 name = "trailryx-sim"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 
 [[package]]
 name = "trailryx-store"
-version = "1.6.0"
-source = "git+https://github.com/TAIPANBOX/trailryx?rev=cc3d2e8a7c49bf6843b735461032c6fc2c17df3b#cc3d2e8a7c49bf6843b735461032c6fc2c17df3b"
+version = "1.9.0"
+source = "git+https://github.com/TAIPANBOX/trailryx?rev=0c2249527fce05d5557d922e53d27c4c8da481db#0c2249527fce05d5557d922e53d27c4c8da481db"
 dependencies = [
  "trailryx-contracts",
  "trailryx-crypto",
