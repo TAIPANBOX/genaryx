@@ -450,9 +450,7 @@ fn uapi_get(socket: &Path) -> Result<String, WgError> {
 
 fn set_addr(interface: &str, addr: &WgInterfaceAddr) -> Result<(), WgError> {
     let (prog, args) = addr_command(interface, addr);
-    let out = Command::new(&prog)
-        .args(&args)
-        .output()
+    let out = crate::bounded::system(Command::new(&prog).args(&args))
         .map_err(|e| WgError::Network(format!("spawn {prog}: {e}")))?;
     if !out.status.success() {
         return Err(WgError::Network(format!(
@@ -463,9 +461,8 @@ fn set_addr(interface: &str, addr: &WgInterfaceAddr) -> Result<(), WgError> {
     }
     // Linux also needs the link brought up.
     if !cfg!(target_os = "macos") {
-        let up = Command::new("ip")
-            .args(["link", "set", "up", "dev", interface])
-            .output()
+        let mut cmd = Command::new("ip");
+        let up = crate::bounded::system(cmd.args(["link", "set", "up", "dev", interface]))
             .map_err(|e| WgError::Network(format!("ip link set up: {e}")))?;
         if !up.status.success() {
             return Err(WgError::Network(format!(

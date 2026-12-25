@@ -30,3 +30,10 @@ Feature: A Qryx run has an end
     Given a report larger than the console reads
     When Qryx prints it
     Then it is refused, never cut short and shown
+
+  # @test:a_tool_that_does_not_finish_is_stopped_whoever_runs_it
+  Scenario: Another tool does not finish
+    Given a cost report or a drill whose tool never ends
+    When its time limit passes
+    Then that tool is stopped too
+    And the operator reads which tool did not finish

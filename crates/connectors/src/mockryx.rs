@@ -49,8 +49,18 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::bounded::{self, RunError, Stopped};
+use crate::slots::Slots;
+
+/// How long one drill may take, and how many go at once. A drill calls a model
+/// through the gateway and waits when it is told to slow down.
+const MOCKRYX_TIMEOUT: Duration = Duration::from_secs(1800);
+static MOCKRYX_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
 
 // ---- error -----------------------------------------------------------------
 
@@ -65,6 +75,10 @@ pub enum MockryxError {
         #[source]
         source: std::io::Error,
     },
+
+    /// The console gave the drill no more time, room or place. Never a report.
+    #[error("mockryx {0}")]
+    Stopped(#[from] Stopped),
 
     /// mockryx exited `2` (or another non-{0,1} code): a real usage/config
     /// error - a bad flag, a missing gateway, an unreadable scenario dir -
@@ -175,6 +189,7 @@ pub struct MockryxMetrics {
 pub struct MockryxClient {
     bin: PathBuf,
     events_path: Option<PathBuf>,
+    timeout: Duration,
 }
 
 impl MockryxClient {
@@ -183,7 +198,15 @@ impl MockryxClient {
         Self {
             bin: bin.into(),
             events_path: None,
+            timeout: MOCKRYX_TIMEOUT,
         }
+    }
+
+    /// The same client with another limit on each run.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     /// Also publish each run onto the environment's agent-event bus, by
@@ -252,10 +275,14 @@ impl MockryxClient {
         if let Some(events) = &self.events_path {
             cmd.env("MOCKRYX_EVENTS_PATH", events);
         }
-        let out = cmd.output().map_err(|source| MockryxError::Spawn {
-            bin: self.bin.display().to_string(),
-            source,
-        })?;
+        let (out, _slot) =
+            bounded::output(&mut cmd, self.timeout, &MOCKRYX_SLOTS).map_err(|e| match e {
+                RunError::Stopped(why) => MockryxError::Stopped(why),
+                RunError::Io(source) => MockryxError::Spawn {
+                    bin: self.bin.display().to_string(),
+                    source,
+                },
+            })?;
 
         // Exit 0 (all held) and 1 (gaps found) both print the JSON report on
         // stdout; only 2/other means nothing ran.

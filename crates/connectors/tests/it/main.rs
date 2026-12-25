@@ -10,6 +10,9 @@
 //! were merged (2026-10-06): scratch paths all carry a per-file prefix,
 //! listeners bind port 0, and no file installs a global subscriber or hook.
 
+// Tests may wait for a command of their own.
+#![allow(clippy::disallowed_methods)]
+
 mod cloud_client_stub_test;
 mod cloud_rest_test;
 mod cloud_sse_test;

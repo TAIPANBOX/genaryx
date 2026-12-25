@@ -20,6 +20,9 @@
 //! numbers come from tools, never from the model doing arithmetic in prose.
 //! [`action::ProposedAction`] is defined now but only emitted from C2.
 
+// Tests may wait for a command of their own.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
+
 pub mod action;
 pub mod agent;
 pub mod config;

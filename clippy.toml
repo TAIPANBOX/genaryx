@@ -1,0 +1,5 @@
+# Invariant 57 (CLAUDE.md): a tool the console waits for has an end.
+disallowed-methods = [
+    { path = "std::process::Command::output", reason = "waits for ever: use genaryx_connectors::bounded::output or ::system" },
+    { path = "std::process::Command::status", reason = "waits for ever: use genaryx_connectors::bounded::output or ::system" },
+]

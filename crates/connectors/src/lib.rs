@@ -83,7 +83,10 @@
 //! `savings_breakdown`/`cost_per_action` tools read through these; see
 //! `crates/copilot/src/tools/optimize.rs`.
 
-mod bounded;
+// Tests may wait for a command of their own.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
+
+pub mod bounded;
 mod cloud_cli;
 mod cloud_rest;
 mod cloud_sse;

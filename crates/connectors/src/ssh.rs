@@ -44,7 +44,20 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use crate::bounded::{self, RunError, Stopped};
+use crate::slots::Slots;
+
+/// How long one command on the box may take.
+const SSH_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The reachability check, which any viewer may ask for, counts apart from the
+/// rest.
+static CHECK_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
+static RUN_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
 
 // ---- error -----------------------------------------------------------------
 
@@ -63,6 +76,10 @@ pub enum SshError {
     /// path).
     #[error("ssh spawn: {0}")]
     Spawn(#[source] std::io::Error),
+
+    /// The console gave `ssh` no more time, room or place.
+    #[error("ssh {0}")]
+    Stopped(#[from] Stopped),
 
     /// `ssh` (or the remote command) exited nonzero. On a host-key PIN MISMATCH
     /// this carries OpenSSH's `Host key verification failed` - the fail-closed
@@ -166,13 +183,18 @@ impl SshClient {
     /// [`SshError::Remote`] stderr). Used for one-shot ops like reading the
     /// remote taipan descriptor.
     pub fn run(&self, remote_cmd: &str) -> Result<Vec<u8>, SshError> {
+        self.run_in(&RUN_SLOTS, remote_cmd)
+    }
+
+    fn run_in(&self, slots: &Slots, remote_cmd: &str) -> Result<Vec<u8>, SshError> {
         let mut args = base_ssh_args(&self.target, &self.known_hosts);
         args.push(remote_cmd.to_string());
-        let out = Command::new("ssh")
-            .args(&args)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(SshError::Spawn)?;
+        let mut cmd = Command::new("ssh");
+        let (out, _slot) =
+            bounded::output(cmd.args(&args), SSH_TIMEOUT, slots).map_err(|e| match e {
+                RunError::Stopped(why) => SshError::Stopped(why),
+                RunError::Io(source) => SshError::Spawn(source),
+            })?;
         if !out.status.success() {
             return Err(SshError::Remote {
                 code: out.status.code().unwrap_or(-1),
@@ -186,7 +208,7 @@ impl SshClient {
     /// the pinned box authenticated us; an `Err` distinguishes a pin/auth
     /// failure (its stderr) from an unreachable host.
     pub fn check_reachable(&self) -> Result<(), SshError> {
-        self.run("true").map(|_| ())
+        self.run_in(&CHECK_SLOTS, "true").map(|_| ())
     }
 
     /// Read a remote file's bytes (e.g. the taipan descriptor

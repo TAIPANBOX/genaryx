@@ -49,6 +49,8 @@
 
 use super::env::{self, EnvSource, VerdryxDbSource};
 use super::state::{AdmissionClient, AdmissionInner, AdmissionState};
+use genaryx_connectors::bounded::{self, RunError};
+use genaryx_connectors::slots::Slots;
 use genaryx_connectors::{
     GatewayError, GatewayKeyEntry, GatewayKeysReport, VerdryxClient, VerdryxError,
 };
@@ -420,6 +422,11 @@ where
     }
 }
 
+/// How long one `verdryx` run may take, and how many go at once. An eval calls a
+/// model once or more for every case of its set.
+const VERDRYX_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3600);
+static VERDRYX_SLOTS: std::sync::LazyLock<Slots> = std::sync::LazyLock::new(|| Slots::new(4));
+
 /// One `verdryx <args>` invocation's stdout, on success.
 #[derive(Debug)]
 struct VerdryxOutput {
@@ -442,8 +449,13 @@ fn spawn_verdryx(
     cmd.env("ANTHROPIC_BASE_URL", gateway_url);
     cmd.env("ANTHROPIC_API_KEY", api_key);
 
-    let out = cmd.output().map_err(|e| AdmissionError::Verdryx {
-        message: format!("could not spawn {}: {e}", bin.display()),
+    let (out, _slot) = bounded::output(&mut cmd, VERDRYX_TIMEOUT, &VERDRYX_SLOTS).map_err(|e| {
+        AdmissionError::Verdryx {
+            message: match e {
+                RunError::Stopped(why) => format!("verdryx {why}"),
+                RunError::Io(e) => format!("could not spawn {}: {e}", bin.display()),
+            },
+        }
     })?;
 
     if !out.status.success() {

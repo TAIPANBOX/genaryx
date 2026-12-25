@@ -64,6 +64,7 @@
 //! over the console's authenticated transport: never logged, never written to
 //! disk, never recoverable afterwards.
 
+use genaryx_connectors::bounded::{self, RunError};
 use genaryx_connectors::{
     InterfaceState, UapiSocket, WgKeypair, WgUapiError, hex_to_b64, next_free_client_ip,
 };
@@ -334,7 +335,7 @@ fn resolve_backend() -> Result<PeerBackend, WgOperatorError> {
             ),
         ));
     }
-    if Command::new("wg").arg("--version").output().is_ok() {
+    if bounded::system(Command::new("wg").arg("--version")).is_ok() {
         return Ok(PeerBackend::Shell { iface });
     }
     let where_ = containerised().unwrap_or("this host");
@@ -356,14 +357,12 @@ fn resolve_backend() -> Result<PeerBackend, WgOperatorError> {
 
 /// One `<cli> <args>` invocation's trimmed stdout on a clean exit.
 fn run(cli: &str, args: &[&str]) -> Result<String, WgOperatorError> {
-    let out = Command::new(cli).args(args).output().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            exec_err(format!(
-                "{cli}: command not found (is it installed and on PATH?)"
-            ))
-        } else {
-            exec_err(format!("could not run {cli}: {e}"))
-        }
+    let out = bounded::system(Command::new(cli).args(args)).map_err(|e| match e {
+        RunError::Io(e) if e.kind() == std::io::ErrorKind::NotFound => exec_err(format!(
+            "{cli}: command not found (is it installed and on PATH?)"
+        )),
+        RunError::Io(e) => exec_err(format!("could not run {cli}: {e}")),
+        RunError::Stopped(why) => exec_err(format!("{cli} {why}")),
     })?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();

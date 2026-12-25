@@ -58,7 +58,17 @@
 //! [`crate::MockryxClient`] already use rather than adding a new tokio
 //! feature for one connector.
 
+use std::sync::LazyLock;
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+
+use crate::bounded::{self, RunError, Stopped};
+use crate::slots::Slots;
+
+/// How long one provider CLI may take, and how many go at once.
+const CLOUD_TIMEOUT: Duration = Duration::from_secs(120);
+static CLOUD_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(8));
 
 // ---- provider ---------------------------------------------------------------
 
@@ -122,6 +132,10 @@ pub enum CloudCliError {
     /// raw OS error.
     #[error("{cli}: command not found (is it installed and on PATH?)")]
     CliNotFound { cli: String },
+
+    /// The console gave the CLI no more time, room or place.
+    #[error("{cli} {why}")]
+    Stopped { cli: String, why: Stopped },
 
     /// The CLI ran but its stderr indicates it is not authenticated. `hint` is
     /// a short, provider-specific remediation (e.g. "run `aws configure`").
@@ -328,15 +342,21 @@ fn build_args(provider: CloudProvider, opts: &CloudListOptions) -> Vec<String> {
 /// [`CloudCliError::Exec`]. On success, returns stdout bytes verbatim -
 /// parsing is each provider's own `parse_<provider>` job.
 fn run_cli(cli: &'static str, args: &[String]) -> Result<Vec<u8>, CloudCliError> {
-    let spawned = std::process::Command::new(cli).args(args).output();
-    let output = match spawned {
-        Ok(o) => o,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+    let mut cmd = std::process::Command::new(cli);
+    let (output, _slot) = match bounded::output(cmd.args(args), CLOUD_TIMEOUT, &CLOUD_SLOTS) {
+        Ok(ended) => ended,
+        Err(RunError::Stopped(why)) => {
+            return Err(CloudCliError::Stopped {
+                cli: cli.to_string(),
+                why,
+            });
+        }
+        Err(RunError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(CloudCliError::CliNotFound {
                 cli: cli.to_string(),
             });
         }
-        Err(e) => {
+        Err(RunError::Io(e)) => {
             return Err(CloudCliError::Exec {
                 cli: cli.to_string(),
                 code: None,

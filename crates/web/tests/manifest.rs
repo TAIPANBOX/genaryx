@@ -10,6 +10,9 @@
 //! pretended to verify a sentence about purpose would be the failure this whole
 //! design exists to avoid.
 
+// Tests may wait for a command of their own.
+#![allow(clippy::disallowed_methods)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;

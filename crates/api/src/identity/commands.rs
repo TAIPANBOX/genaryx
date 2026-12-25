@@ -92,6 +92,10 @@ impl From<IdryxError> for IdentityError {
                 status: Some(status),
                 message: body,
             },
+            IdryxError::Stopped(why) => IdentityError::Idryx {
+                status: None,
+                message: format!("idryx {why}"),
+            },
             IdryxError::Cli(message) => IdentityError::Idryx {
                 status: None,
                 message: format!("idryx detect failed: {message}"),

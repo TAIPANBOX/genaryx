@@ -1591,6 +1591,11 @@ run_case "invariant 52: a comment in the workflow reworded" pass \
 	"$release_gate" \
 	"$(py 'edit(".github/workflows/release.yml", "# Build, publish and release the Genaryx console.", "# Build, publish and release the console.")')"
 
+run_case "invariant 57: a tool is run with no limit" fail \
+	"cargo clippy -q -p genaryx-connectors --lib --locked -- -D warnings" \
+	"$(py 'edit("crates/connectors/src/bounded.rs", "pub fn system(cmd: &mut Command) -> std::result::Result<Output, RunError> {", "pub fn system(cmd: &mut Command) -> std::result::Result<Output, RunError> {\n    if false {\n        return Ok(cmd.output()?);\n    }")')" \
+	"use of a disallowed method"
+
 # invariant 54: the trailryx crates the record is decoded with are the release
 # whose binaries verify it.
 record_pin_gate='./scripts/record-pin-is-the-image.sh'

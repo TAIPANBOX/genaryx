@@ -296,8 +296,7 @@ fn local_hostname() -> String {
     {
         return h;
     }
-    std::process::Command::new("hostname")
-        .output()
+    genaryx_connectors::bounded::system(&mut std::process::Command::new("hostname"))
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
