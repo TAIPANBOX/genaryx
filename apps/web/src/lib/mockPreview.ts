@@ -4665,7 +4665,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "crypto_scan_ncsc": return r(mockNcsc(String(args?.path ?? "/root")));
     case "crypto_scan_cbom": return r(mockCbom());
     case "crypto_scan_evidence": return r(mockCryptoEvidence(String(args?.path ?? "/root")));
-    case "crypto_verify_evidence": return r({ verified: true, message: "digest matches; unsigned bundle, so there is no signature to check" });
+    case "crypto_verify_evidence": return r({ verified: false, signer_unchecked: false, message: "qryx: verify-evidence: evidence is not signed" });
 
     // ---- drills (Mockryx), on-demand ----
     case "drills_run": return r(mockDrillReport());

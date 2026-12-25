@@ -221,7 +221,10 @@ async fn failed_tools_are_named_with_their_reason_and_a_bare_break_is_still_a_br
     assert_eq!(a[0].verify_status.as_deref(), Some("audit chain BROKEN"));
     assert_eq!(
         a[1].verify_status.as_deref(),
-        Some("self-verifying (embedded digest); run `qryx verify-evidence`")
+        Some(
+            "unsigned: the embedded digest shows an accidental change, and `qryx verify-evidence` \
+             refuses a file with no signature"
+        )
     );
     let missing: Vec<(&str, &str)> = pack
         .manifest

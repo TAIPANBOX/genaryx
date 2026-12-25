@@ -151,9 +151,11 @@ pub async fn build_evidence_pack(
         match qryx.scan_evidence_raw(target, sign_key) {
             Ok(bytes) => {
                 let status = if sign_key.is_some() {
-                    "self-verifying (embedded digest + ML-DSA signature); run `qryx verify-evidence`"
+                    "signed; run `qryx verify-evidence --signer <the key you expect>`: without the key \
+                     it does not say who signed"
                 } else {
-                    "self-verifying (embedded digest); run `qryx verify-evidence`"
+                    "unsigned: the embedded digest shows an accidental change, and `qryx verify-evidence` \
+                     refuses a file with no signature"
                 };
                 artifacts.push(raw_artifact(
                     "Qryx crypto evidence (CNSA)",

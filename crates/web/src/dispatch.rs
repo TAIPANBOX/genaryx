@@ -637,10 +637,16 @@ pub async fn dispatch(ctx: &Arc<Ctx>, name: &str, args: Value) -> Result<Respons
             #[allow(non_snake_case)]
             struct A {
                 file: String,
+                signer: Option<String>,
             }
             let a: A = decode(args)?;
             Ok(reply(
-                genaryx_api::crypto::commands::crypto_verify_evidence(a.file, &ctx.crypto).await,
+                genaryx_api::crypto::commands::crypto_verify_evidence(
+                    a.file,
+                    a.signer,
+                    &ctx.crypto,
+                )
+                .await,
             ))
         }
         // Cuts an agent's or a user's delegated authority at vouchryx. Admin
@@ -2029,6 +2035,36 @@ mod tests {
         }
         let a = run(&ctx, "policy_list_approvals", json!({})).await;
         assert_eq!(a.cache, None, "an ordinary read carries no cache rule");
+    }
+
+    /// The key the operator names reaches qryx's own command line. `echo` stands
+    /// in for qryx: it prints the arguments it was given and exits 0.
+    #[tokio::test]
+    async fn the_named_signer_reaches_qryx() {
+        use genaryx_api::crypto::state::{CryptoClient, CryptoInner};
+        let ctx = pending_ctx();
+        *ctx.crypto.inner.lock().await = CryptoInner::Ready(CryptoClient {
+            client: genaryx_connectors::QryxClient::new("/bin/echo"),
+            qryx_bin: "/bin/echo".into(),
+            default_target: "/srv".into(),
+        });
+        let named = json!({ "file": "/e.json", "signer": "sha256:ab" });
+        let a = run(&ctx, "crypto_verify_evidence", named).await;
+        assert_eq!(a.status, StatusCode::OK);
+        assert_eq!(
+            a.body["message"],
+            "verify-evidence --signer sha256:ab -- /e.json"
+        );
+        assert_eq!(a.body["verified"], true);
+        for unnamed in [
+            json!({ "file": "/e.json" }),
+            json!({ "file": "/e.json", "signer": null }),
+        ] {
+            let a = run(&ctx, "crypto_verify_evidence", unnamed).await;
+            assert_eq!(a.body["message"], "verify-evidence -- /e.json");
+            assert_eq!(a.body["verified"], false);
+            assert_eq!(a.body["signer_unchecked"], true);
+        }
     }
 
     #[tokio::test]

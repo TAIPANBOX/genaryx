@@ -94,7 +94,7 @@ async fn every_command_answers_the_panels_state_while_it_is_not_ready() {
         Err(CryptoError::Bootstrapping)
     ));
     assert!(matches!(
-        crypto_verify_evidence("/srv/evidence.json".to_string(), &pending).await,
+        crypto_verify_evidence("/srv/evidence.json".to_string(), None, &pending).await,
         Err(CryptoError::Bootstrapping)
     ));
 
@@ -112,7 +112,7 @@ async fn every_command_answers_the_panels_state_while_it_is_not_ready() {
         Err(CryptoError::NoEnvironment)
     ));
     assert!(matches!(
-        crypto_verify_evidence("/srv/evidence.json".to_string(), &none).await,
+        crypto_verify_evidence("/srv/evidence.json".to_string(), None, &none).await,
         Err(CryptoError::NoEnvironment)
     ));
 }
@@ -126,7 +126,7 @@ async fn a_qryx_that_cannot_start_is_an_error_never_a_scan_or_a_verdict() {
     let state = state_of(ready_with(bin.clone())).await;
     assert_spawn_error(
         "verify",
-        crypto_verify_evidence("/srv/evidence.json".to_string(), &state).await,
+        crypto_verify_evidence("/srv/evidence.json".to_string(), None, &state).await,
         &bin,
     );
     assert_spawn_error(

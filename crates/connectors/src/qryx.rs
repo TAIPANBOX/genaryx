@@ -29,8 +29,10 @@
 //! (A gate-flag-carrying call is a W3/CI concern; when we add it we will read
 //! the code explicitly rather than treat 2/3 as errors.) [`QryxClient::verify_evidence`]
 //! is the one method that reads the exit code itself: `verify-evidence` exits `0`
-//! for VERIFIED and nonzero for "not verified," and BOTH are legitimate answers,
-//! never a connector error - only a spawn failure is.
+//! for a file signed by the key named with `--signer`, `4` (since qryx 1.3.0; `0`
+//! before it) for a consistent file when no key was named, and `1` for a file it
+//! refuses. All are legitimate answers, never a connector error - only a spawn
+//! failure is.
 //!
 //! ## Fail-closed (06 §0.5)
 //!
@@ -223,13 +225,16 @@ pub struct Signature {
     pub public_key: String,
 }
 
-/// The result of [`QryxClient::verify_evidence`]. `verified` reflects qryx's
-/// exit status (0 = VERIFIED); `message` is qryx's own stdout/stderr line so the
-/// panel can show the algorithm + key fingerprint it reported (or the failure
-/// reason). A `false` here is a real "not verified" answer, not an error.
+/// The result of [`QryxClient::verify_evidence`]. `verified` means the file is
+/// signed by the key the caller named (exit 0 with `--signer`).
+/// `signer_unchecked` means no key was named and qryx found the file consistent
+/// with the key inside it, which says nothing about who signed it. Both false:
+/// qryx refused the file. `message` is qryx's own stdout/stderr line so the panel
+/// can show the algorithm + key fingerprint it reported (or the failure reason).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct VerifyOutcome {
     pub verified: bool,
+    pub signer_unchecked: bool,
     pub message: String,
 }
 
@@ -361,15 +366,28 @@ impl QryxClient {
         self.run_json(&["agents", "--format", "evidence", &p])
     }
 
-    /// `qryx verify-evidence <file>` -> recompute the digest AND check the
-    /// signature. Reads the exit code itself: `0` = VERIFIED, nonzero = not
-    /// verified; both are legitimate [`VerifyOutcome`]s, and only a spawn
-    /// failure is a [`QryxError`]. The `message` carries qryx's own reported
-    /// line (algorithm + key fingerprint on success, reason on failure).
-    pub fn verify_evidence(&self, file: &Path) -> Result<VerifyOutcome, QryxError> {
+    /// `qryx verify-evidence [--signer <fingerprint>] <file>` -> recompute the
+    /// digest AND check the signature. `signer` is the fingerprint of the key the
+    /// file must be signed by; blank is the same as none. With none the key inside
+    /// the file is all qryx has, a forger who signs again brings their own, so the
+    /// outcome is never `verified`, whichever qryx answers. Every answer is a
+    /// [`VerifyOutcome`]; only a spawn failure is a [`QryxError`].
+    pub fn verify_evidence(
+        &self,
+        file: &Path,
+        signer: Option<&str>,
+    ) -> Result<VerifyOutcome, QryxError> {
         let f = file.to_string_lossy();
-        let out = self.run_raw(&["verify-evidence", &f])?;
-        let verified = out.status.success();
+        let signer = signer.map(str::trim).filter(|s| !s.is_empty());
+        let mut args = vec!["verify-evidence"];
+        if let Some(s) = signer {
+            args.extend(["--signer", s]);
+        }
+        // The file is the operator's text: after `--` it is never read as a flag.
+        args.extend(["--", &f]);
+        let out = self.run_raw(&args)?;
+        let verified = signer.is_some() && out.status.success();
+        let signer_unchecked = signer.is_none() && matches!(out.status.code(), Some(0 | 4));
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         // qryx prints the verdict on stdout ("evidence: VERIFIED (…)"); on
@@ -382,7 +400,11 @@ impl QryxClient {
                 s.to_string()
             }
         };
-        Ok(VerifyOutcome { verified, message })
+        Ok(VerifyOutcome {
+            verified,
+            signer_unchecked,
+            message,
+        })
     }
 }
 

@@ -130,9 +130,11 @@ export interface EvidenceReport {
 }
 
 /** Mirrors `genaryx_connectors::VerifyOutcome` (`qryx verify-evidence`'s
- * result). `verified: false` is a real "not verified" answer, not an
- * error. */
+ * result). `verified`: signed by the key the operator named.
+ * `signer_unchecked`: no key was named, so only the file's own consistency was
+ * checked. Both false: qryx refused the file, which is an answer, not an error. */
 export interface VerifyOutcome {
   verified: boolean;
+  signer_unchecked: boolean;
   message: string;
 }
