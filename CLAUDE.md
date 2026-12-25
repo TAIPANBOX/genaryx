@@ -2659,8 +2659,10 @@ an absent invariant.
     ssh run through the same `genaryx_connectors::bounded::output`, each with a
     limit and a count of its own beside its client, and what a viewer may start
     counts apart from what an admin may; `ip`, `wg` and `hostname` through
-    `bounded::system`. `clippy.toml` refuses `Command::output` and
-    `Command::status` outside tests, so a new tool cannot be run without one.
+    `bounded::system`, limited in time and not counted. A tool is stopped with
+    everything it started that stayed in its process group. `clippy.toml` refuses
+    `Command::output`, `Command::status` and `Child::wait_with_output` outside
+    tests; a `spawn` with a wait of its own is not refused.
     *(gate: `cargo clippy` with `clippy.toml`, one case in
     `scripts/gates-have-teeth.sh`. test: `a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict`,
     `a_qryx_that_leaves_its_output_open_is_not_waited_for`,
@@ -2670,7 +2672,14 @@ an absent invariant.
     `every_qryx_client_has_the_limit_and_counts_in_one_set`,
     `a_process_that_outlives_its_stop_keeps_its_place`,
     `a_pack_counts_its_qryx_runs_apart_from_the_scans`,
-    `a_tool_that_does_not_finish_is_stopped_whoever_runs_it`. Not covered: the
+    `a_tool_that_does_not_finish_is_stopped_whoever_runs_it`,
+    `a_stopped_tool_takes_what_it_started_with_it`,
+    `an_idryx_that_does_not_finish_is_named_as_such`,
+    `a_cloud_cli_that_does_not_finish_is_named_as_such`,
+    `a_verdryx_run_past_the_number_allowed_is_refused_by_name`,
+    `a_pack_counts_its_export_apart_from_the_copilots_reads`,
+    `the_reachability_check_counts_apart_from_the_other_ssh_runs`,
+    `a_proof_tool_that_leaves_its_output_open_is_not_waited_for`. Not covered: the
     count is not per person, so one viewer can keep the others waiting for up to
     five minutes at a time.)*
 

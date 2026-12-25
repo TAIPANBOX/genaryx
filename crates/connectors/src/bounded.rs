@@ -6,6 +6,7 @@
 //! console restarts.
 
 use std::io::{Read, Result};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread::{Builder, sleep};
@@ -51,8 +52,11 @@ pub enum RunError {
 /// Run a tool to its end, at most `limit` long and as one of `slots`. The slot
 /// comes back with the output, to be held for as long as the output is read.
 ///
-/// Every tool the console waits for is run here or by [`system`]: clippy refuses
-/// `Command::output` and `Command::status` in this workspace (`clippy.toml`).
+/// The tools of the estate, the cloud CLIs and `ssh` are run here, and the host's
+/// own commands by [`system`]: clippy refuses `Command::output`,
+/// `Command::status` and `Child::wait_with_output` in this workspace
+/// (`clippy.toml`). Whatever stdin, stdout and stderr `cmd` was given are
+/// replaced: no input, and both outputs read here.
 pub fn output(
     cmd: &mut Command,
     limit: Duration,
@@ -72,7 +76,7 @@ pub fn output(
 }
 
 /// Run a command of the host itself (`ip`, `wg`, `hostname`), which answers at
-/// once or is stuck.
+/// once or is stuck. Limited in time and size, not counted.
 pub fn system(cmd: &mut Command) -> std::result::Result<Output, RunError> {
     output(cmd, Duration::from_secs(30), &Slots::new(1)).map(|(output, _)| output)
 }
@@ -100,7 +104,16 @@ fn drain(pipe: impl Read + Send + 'static) -> Result<Receiver<Result<Option<Vec<
     Ok(rx)
 }
 
+/// Stop a tool and whatever it started. `az` and `gcloud` are scripts around the
+/// program that does the work, and killing the script alone would leave it.
+#[allow(unsafe_code)]
 fn stop(mut child: Child, held: impl Send + 'static) {
+    if let Ok(group) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: `killpg` takes two integers and touches no memory. The group is
+        // the child's own (`process_group(0)` at its start), and the child has not
+        // been waited for, so its id is not yet another process's.
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
     let _ = child.kill();
     see_off(child, held, GRACE);
 }
@@ -130,6 +143,7 @@ fn run<H: Send + 'static>(cmd: &mut Command, limit: Duration, held: H) -> Result
     // A day at most, so that no limit overflows the clock.
     let deadline = Instant::now() + limit.min(Duration::from_secs(86_400));
     let mut child = cmd
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -200,5 +214,19 @@ mod tests {
             sleep(POLL);
         }
         assert_eq!(slots.in_use(), 0, "the place comes back with its end");
+    }
+
+    #[test]
+    fn a_stopped_tool_takes_what_it_started_with_it() {
+        let left = std::env::temp_dir().join(format!("genaryx-left-behind-{}", std::process::id()));
+        let script = format!("(sleep 2; : > '{}') & wait", left.display());
+        let ended = run(
+            Command::new("/bin/sh").args(["-c", &script]),
+            Duration::from_millis(300),
+            (),
+        );
+        assert!(matches!(ended, Ok(Ended::Late)));
+        sleep(Duration::from_secs(3));
+        assert!(!left.exists(), "what the tool started was still running");
     }
 }

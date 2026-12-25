@@ -66,8 +66,9 @@ use serde::{Deserialize, Serialize};
 use crate::bounded::{self, RunError, Stopped};
 use crate::slots::Slots;
 
-/// How long one provider CLI may take, and how many go at once.
-const CLOUD_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long one provider CLI may take, and how many go at once. `az vm list -d`
+/// asks about each machine in turn, so a large subscription takes minutes.
+const CLOUD_TIMEOUT: Duration = Duration::from_secs(300);
 static CLOUD_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(8));
 
 // ---- provider ---------------------------------------------------------------
@@ -342,8 +343,16 @@ fn build_args(provider: CloudProvider, opts: &CloudListOptions) -> Vec<String> {
 /// [`CloudCliError::Exec`]. On success, returns stdout bytes verbatim -
 /// parsing is each provider's own `parse_<provider>` job.
 fn run_cli(cli: &'static str, args: &[String]) -> Result<Vec<u8>, CloudCliError> {
+    run_cli_within(CLOUD_TIMEOUT, cli, args)
+}
+
+fn run_cli_within(
+    limit: Duration,
+    cli: &'static str,
+    args: &[String],
+) -> Result<Vec<u8>, CloudCliError> {
     let mut cmd = std::process::Command::new(cli);
-    let (output, _slot) = match bounded::output(cmd.args(args), CLOUD_TIMEOUT, &CLOUD_SLOTS) {
+    let (output, _slot) = match bounded::output(cmd.args(args), limit, &CLOUD_SLOTS) {
         Ok(ended) => ended,
         Err(RunError::Stopped(why)) => {
             return Err(CloudCliError::Stopped {
@@ -1179,6 +1188,15 @@ mod tests {
         assert_eq!(
             (none[0].public_ip.clone(), none[0].private_ip.clone()),
             (None, None)
+        );
+    }
+
+    #[test]
+    fn a_cloud_cli_that_does_not_finish_is_named_as_such() {
+        let late = run_cli_within(Duration::from_millis(200), "sleep", &["20".to_string()]);
+        assert_eq!(
+            late.expect_err("stopped").to_string(),
+            "sleep did not finish in 200ms and was stopped"
         );
     }
 }

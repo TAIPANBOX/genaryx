@@ -443,20 +443,20 @@ fn spawn_verdryx(
     args: &[&str],
     gateway_url: &str,
     api_key: &str,
+    slots: &Slots,
 ) -> Result<VerdryxOutput, AdmissionError> {
     let mut cmd = std::process::Command::new(bin);
     cmd.args(args);
     cmd.env("ANTHROPIC_BASE_URL", gateway_url);
     cmd.env("ANTHROPIC_API_KEY", api_key);
 
-    let (out, _slot) = bounded::output(&mut cmd, VERDRYX_TIMEOUT, &VERDRYX_SLOTS).map_err(|e| {
-        AdmissionError::Verdryx {
+    let (out, _slot) =
+        bounded::output(&mut cmd, VERDRYX_TIMEOUT, slots).map_err(|e| AdmissionError::Verdryx {
             message: match e {
                 RunError::Stopped(why) => format!("verdryx {why}"),
                 RunError::Io(e) => format!("could not spawn {}: {e}", bin.display()),
             },
-        }
-    })?;
+        })?;
 
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -500,7 +500,7 @@ fn run_baseline_blocking(
         "--db",
         &db_str,
     ];
-    let eval_out = spawn_verdryx(bin, &eval_args, gateway_url, api_key)?;
+    let eval_out = spawn_verdryx(bin, &eval_args, gateway_url, api_key, &VERDRYX_SLOTS)?;
     let run_id =
         parse_eval_run_id(&eval_out.stdout).ok_or_else(|| AdmissionError::UnparseableOutput {
             context: "eval run id".to_string(),
@@ -509,7 +509,9 @@ fn run_baseline_blocking(
 
     // `verdryx baseline <run_id> --db <db> --label admission-<agent_id>`
     let baseline_args: [&str; 6] = ["baseline", &run_id, "--db", &db_str, "--label", label];
-    let baseline_out = spawn_verdryx(bin, &baseline_args, gateway_url, api_key)?;
+    // A place of its own: the eval is paid for, so its record is never refused one.
+    let own = Slots::new(1);
+    let baseline_out = spawn_verdryx(bin, &baseline_args, gateway_url, api_key, &own)?;
     let baseline_id = parse_baseline_id(&baseline_out.stdout);
 
     let summary = VerdryxClient::open(db_path)?
@@ -967,8 +969,14 @@ mod tests {
         );
 
         let secret = "sk-ant-totally-real-secret-99";
-        let err = spawn_verdryx(&script, &["eval"], "http://127.0.0.1:4100", secret)
-            .expect_err("the fake script always exits 1");
+        let err = spawn_verdryx(
+            &script,
+            &["eval"],
+            "http://127.0.0.1:4100",
+            secret,
+            &Slots::new(1),
+        )
+        .expect_err("the fake script always exits 1");
         let AdmissionError::Verdryx { message } = err else {
             panic!("expected a Verdryx-shaped AdmissionError")
         };
@@ -1246,9 +1254,26 @@ mod tests {
     }
 
     #[test]
+    fn a_verdryx_run_past_the_number_allowed_is_refused_by_name() {
+        let refused = spawn_verdryx(
+            Path::new("/nonexistent/verdryx"),
+            &["eval"],
+            GATEWAY,
+            TEST_KEY,
+            &Slots::new(0),
+        );
+        match refused {
+            Err(AdmissionError::Verdryx { message }) => {
+                assert!(message.starts_with("verdryx cannot start: "), "{message}");
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn a_verdryx_binary_that_is_not_there_cannot_be_spawned() {
         let missing = std::env::temp_dir().join("genaryx-admission-no-such-verdryx-bin");
-        match spawn_verdryx(&missing, &["eval"], GATEWAY, TEST_KEY) {
+        match spawn_verdryx(&missing, &["eval"], GATEWAY, TEST_KEY, &Slots::new(1)) {
             Err(AdmissionError::Verdryx { message }) => {
                 assert!(message.starts_with("could not spawn "), "{message}");
                 assert!(!message.contains(TEST_KEY));

@@ -1012,6 +1012,7 @@ dependencies = [
  "genaryx-core",
  "genaryx-signing",
  "getrandom 0.2.17",
+ "libc",
  "reqwest",
  "rusqlite",
  "rustls",

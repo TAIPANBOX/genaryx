@@ -1,7 +1,7 @@
 # Genaryx
 
 [![ci](https://github.com/TAIPANBOX/genaryx/actions/workflows/ci.yml/badge.svg)](https://github.com/TAIPANBOX/genaryx/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-1904-brightgreen.svg)
+![tests](https://img.shields.io/badge/tests-1912-brightgreen.svg)
 [![release](https://img.shields.io/github/v/release/TAIPANBOX/genaryx)](https://github.com/TAIPANBOX/genaryx/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 

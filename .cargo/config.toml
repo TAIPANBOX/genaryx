@@ -1,0 +1,5 @@
+# The tests of one crate share the process's sets of places for external tools
+# (crates/connectors/src/bounded.rs), four in the smallest, so no more than four
+# tests run at once whatever the machine has.
+[env]
+RUST_TEST_THREADS = "4"

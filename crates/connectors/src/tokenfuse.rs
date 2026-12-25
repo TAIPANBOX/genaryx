@@ -233,6 +233,8 @@ const PER_AGENT_COST_QUERY: &str = "select filed_under as agent_id, count(*) as 
 pub struct TokenfuseClient {
     bin: PathBuf,
     timeout: Duration,
+    reads: Slots,
+    exports: Slots,
 }
 
 impl TokenfuseClient {
@@ -241,6 +243,8 @@ impl TokenfuseClient {
         Self {
             bin: bin.into(),
             timeout: TOKENFUSE_TIMEOUT,
+            reads: READ_SLOTS.clone(),
+            exports: EXPORT_SLOTS.clone(),
         }
     }
 
@@ -291,7 +295,7 @@ impl TokenfuseClient {
         }
 
         let mut cmd = std::process::Command::new(&self.bin);
-        let (output, _slot) = match self.bounded(cmd.args(&args), &EXPORT_SLOTS) {
+        let (output, _slot) = match self.bounded(cmd.args(&args), &self.exports) {
             Ok(o) => o,
             Err(e) => {
                 let _ = std::fs::remove_file(&out_path);
@@ -394,7 +398,7 @@ impl TokenfuseClient {
     ) -> Result<(std::process::Output, Slot), TokenfuseError> {
         let mut cmd = std::process::Command::new(&self.bin);
         cmd.args(args).env("TOKENFUSE_DATA_DIR", traces_dir);
-        self.bounded(&mut cmd, &READ_SLOTS)
+        self.bounded(&mut cmd, &self.reads)
     }
 
     fn bounded(
@@ -1371,6 +1375,37 @@ mod tests {
         assert_eq!(
             parse.to_string(),
             "could not parse tokenfuse savings output: empty output"
+        );
+    }
+
+    #[test]
+    fn a_pack_counts_its_export_apart_from_the_copilots_reads() {
+        let dir = std::env::temp_dir();
+        let mut client = TokenfuseClient::new("/nonexistent/tokenfuse");
+        client.reads = Slots::new(0);
+        for read in [
+            client.savings(&dir).map(|_| ()),
+            client.cost_per_action(&dir).map(|_| ()),
+        ] {
+            assert!(
+                matches!(
+                    read,
+                    Err(TokenfuseError::Stopped(Stopped::Busy { limit: 0 }))
+                ),
+                "{read:?}"
+            );
+        }
+        // The export has a place, and gets as far as the missing binary.
+        let export = client.focus_export(&dir, None, None);
+        assert!(
+            matches!(export, Err(TokenfuseError::Spawn { .. })),
+            "{export:?}"
+        );
+        client.exports = Slots::new(0);
+        let export = client.focus_export(&dir, None, None);
+        assert!(
+            matches!(export, Err(TokenfuseError::Stopped(_))),
+            "{export:?}"
         );
     }
 }

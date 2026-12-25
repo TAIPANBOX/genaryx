@@ -129,6 +129,9 @@ fn base_ssh_args(target: &SshTarget, known_hosts_path: &Path) -> Vec<String> {
         "KbdInteractiveAuthentication=no".into(),
         "-o".into(),
         "IdentitiesOnly=yes".into(),
+        // Short of SSH_TIMEOUT, so a box that does not answer is ssh's own error.
+        "-o".into(),
+        "ConnectTimeout=15".into(),
         "-i".into(),
         target.identity_file.display().to_string(),
         "-p".into(),
@@ -157,6 +160,8 @@ fn known_hosts_line(target: &SshTarget) -> String {
 pub struct SshClient {
     target: SshTarget,
     known_hosts: PathBuf,
+    checks: Slots,
+    runs: Slots,
 }
 
 impl SshClient {
@@ -175,6 +180,8 @@ impl SshClient {
         Ok(Self {
             target,
             known_hosts,
+            checks: CHECK_SLOTS.clone(),
+            runs: RUN_SLOTS.clone(),
         })
     }
 
@@ -183,7 +190,7 @@ impl SshClient {
     /// [`SshError::Remote`] stderr). Used for one-shot ops like reading the
     /// remote taipan descriptor.
     pub fn run(&self, remote_cmd: &str) -> Result<Vec<u8>, SshError> {
-        self.run_in(&RUN_SLOTS, remote_cmd)
+        self.run_in(&self.runs, remote_cmd)
     }
 
     fn run_in(&self, slots: &Slots, remote_cmd: &str) -> Result<Vec<u8>, SshError> {
@@ -208,7 +215,7 @@ impl SshClient {
     /// the pinned box authenticated us; an `Err` distinguishes a pin/auth
     /// failure (its stderr) from an unreachable host.
     pub fn check_reachable(&self) -> Result<(), SshError> {
-        self.run_in(&CHECK_SLOTS, "true").map(|_| ())
+        self.run_in(&self.checks, "true").map(|_| ())
     }
 
     /// Read a remote file's bytes (e.g. the taipan descriptor
@@ -343,6 +350,9 @@ mod tests {
         assert!(joined.contains("BatchMode=yes"));
         assert!(joined.contains("PasswordAuthentication=no"));
         assert!(joined.contains("IdentitiesOnly=yes"));
+        // A box that does not answer is ssh's to report, before the run is stopped.
+        assert!(joined.contains("ConnectTimeout=15"));
+        assert!(SSH_TIMEOUT > Duration::from_secs(15 + 30));
         // And NEVER a weakening option.
         assert!(!joined.contains("StrictHostKeyChecking=no"));
         assert!(!joined.contains("StrictHostKeyChecking=accept-new"));
@@ -431,5 +441,20 @@ mod tests {
             .to_string(),
             "ssh remote exited 255: Host key verification failed."
         );
+    }
+
+    #[test]
+    fn the_reachability_check_counts_apart_from_the_other_ssh_runs() {
+        // No place of the kind each call must use, so neither starts an `ssh`.
+        let busy = |r: Result<(), SshError>| {
+            matches!(r, Err(SshError::Stopped(Stopped::Busy { limit: 0 })))
+        };
+        let mut client = SshClient::connect(target()).expect("a client");
+        client.checks = Slots::new(0);
+        assert!(busy(client.check_reachable()));
+        client.checks = Slots::new(1);
+        client.runs = Slots::new(0);
+        assert!(busy(client.run("true").map(|_| ())));
+        assert!(busy(client.read_remote_file("/x").map(|_| ())));
     }
 }

@@ -48,6 +48,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::bounded::RunError;
+
 // ---- error -----------------------------------------------------------------
 
 /// Every failure mode bringing up / driving a WG tunnel can surface.
@@ -414,9 +416,21 @@ fn wait_for_socket(socket: &Path) -> Result<(), WgError> {
     }
 }
 
+/// The daemon answers at once or is stuck.
+const UAPI_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn uapi_connect(socket: &Path) -> Result<std::os::unix::net::UnixStream, WgError> {
+    std::os::unix::net::UnixStream::connect(socket)
+        .and_then(|stream| {
+            stream.set_read_timeout(Some(UAPI_TIMEOUT))?;
+            stream.set_write_timeout(Some(UAPI_TIMEOUT))?;
+            Ok(stream)
+        })
+        .map_err(|e| WgError::Configure(format!("connect uapi: {e}")))
+}
+
 fn uapi_set(socket: &Path, config: &str) -> Result<(), WgError> {
-    let mut stream = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(|e| WgError::Configure(format!("connect uapi: {e}")))?;
+    let mut stream = uapi_connect(socket)?;
     stream
         .write_all(config.as_bytes())
         .map_err(|e| WgError::Configure(format!("write uapi: {e}")))?;
@@ -436,8 +450,7 @@ fn uapi_set(socket: &Path, config: &str) -> Result<(), WgError> {
 }
 
 fn uapi_get(socket: &Path) -> Result<String, WgError> {
-    let mut stream = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(|e| WgError::Configure(format!("connect uapi: {e}")))?;
+    let mut stream = uapi_connect(socket)?;
     stream
         .write_all(b"get=1\n\n")
         .map_err(|e| WgError::Configure(format!("write uapi get: {e}")))?;
@@ -450,8 +463,12 @@ fn uapi_get(socket: &Path) -> Result<String, WgError> {
 
 fn set_addr(interface: &str, addr: &WgInterfaceAddr) -> Result<(), WgError> {
     let (prog, args) = addr_command(interface, addr);
-    let out = crate::bounded::system(Command::new(&prog).args(&args))
-        .map_err(|e| WgError::Network(format!("spawn {prog}: {e}")))?;
+    let out = crate::bounded::system(Command::new(&prog).args(&args)).map_err(|e| {
+        WgError::Network(match e {
+            RunError::Io(e) => format!("spawn {prog}: {e}"),
+            RunError::Stopped(why) => format!("{prog} {why}"),
+        })
+    })?;
     if !out.status.success() {
         return Err(WgError::Network(format!(
             "{prog} exited {}: {}",
@@ -463,7 +480,12 @@ fn set_addr(interface: &str, addr: &WgInterfaceAddr) -> Result<(), WgError> {
     if !cfg!(target_os = "macos") {
         let mut cmd = Command::new("ip");
         let up = crate::bounded::system(cmd.args(["link", "set", "up", "dev", interface]))
-            .map_err(|e| WgError::Network(format!("ip link set up: {e}")))?;
+            .map_err(|e| {
+                WgError::Network(match e {
+                    RunError::Io(e) => format!("ip link set up: {e}"),
+                    RunError::Stopped(why) => format!("ip link set up {why}"),
+                })
+            })?;
         if !up.status.success() {
             return Err(WgError::Network(format!(
                 "ip link set up exited {}: {}",
@@ -787,5 +809,19 @@ mod tests {
         } else {
             assert_eq!(got, "wg-test", "Linux uses the requested name");
         }
+    }
+
+    #[test]
+    fn a_daemon_that_never_answers_is_not_waited_for() {
+        let path = scratch("silent");
+        let _ = std::fs::remove_file(&path);
+        // Connections are accepted by the kernel; nothing ever reads or answers.
+        let _daemon = std::os::unix::net::UnixListener::bind(&path).expect("bind");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let asked = path.clone();
+        std::thread::spawn(move || tx.send(uapi_get(&asked).is_err()));
+        let refused = rx.recv_timeout(Duration::from_secs(20));
+        std::fs::remove_file(&path).ok();
+        assert_eq!(refused, Ok(true), "it was waited for");
     }
 }
