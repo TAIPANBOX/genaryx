@@ -1,0 +1,276 @@
+# Which CI shard of scripts/gates-have-teeth.sh runs which case.
+# Columns, tab separated: shard, seconds, case name. Lines starting with # are comments.
+# Regenerate from the logs of a CI run: python3 scripts/teeth-rebalance.py LOG... > scripts/teeth-shards.tsv
+# A case this file does not name runs in the shard its position gives it, so adding a
+# case needs no edit here; scripts/teeth-shards-cover-every-case.sh checks the result.
+5	0	no-cloud-credentials: a cloud key read from the environment
+5	0	no-cloud-credentials: a provider SDK declared as a dependency
+5	1	no-fabricated-rows: a panel imports the fixture stream
+3	2	web-only-and-unpriced: a desktop shell dependency returns
+5	0	one-test-binary-per-crate: a second top-level tests/*.rs
+5	0	one-test-binary-per-crate: the allow-listed file is gone
+6	2	no-owner-quotes: the old provenance marker returns
+6	1	no-owner-quotes: the owner named as the one who decided
+6	1	no-owner-quotes: a quote in his language in a comment
+6	1	no-owner-quotes: a quoted phrase in his language in a doc
+6	1	no-owner-quotes: the owner as copyright holder
+6	1	no-owner-quotes: Cyrillic inside a Rust string literal
+5	0	no-fabricated-rows: the one module allowed to import fixtures
+5	0	one-test-binary-per-crate: a new module inside tests/it/
+3	5	features-are-bound: a binding names a test that is gone
+3	3	features-are-bound: a scenario with nothing behind it
+3	3	features-are-bound: a web binding names a test that is gone
+3	0	features-are-bound: the scenarios taken away entirely
+2	49	invariant 19: the aggregate groups by the envelope again
+2	25	invariant 19: the stop list reads the envelope again
+2	25	invariant 19: a refusal with no key falls back to the claim
+2	25	invariant 19: cost per action groups refused calls under the claim
+2	25	invariant 19: the live graph counts a refusal as the claimed agent's activity
+2	25	invariant 19: the stored graph counts a refusal as the claimed agent's activity
+6	25	invariant 19: the per-model row counts refused calls again
+6	24	invariant 19: the rule's own comment reworded
+1	18	invariant 20: output read from completion_tokens alone again
+2	28	invariant 22: money_close_retained dropped from the ceremony list
+1	29	invariant 22: the token is signed over another message
+1	10	invariant 22: a 200 alone counts as closed
+1	10	invariant 22: the closure module's own comment reworded
+3	25	invariant 23: the operator is read once at startup again
+3	11	invariant 23: a held operator is read again on every call
+3	11	invariant 23: the accessor's own comment reworded
+2	15	invariant 24: the Anthropic client sends no x-fuse-key
+2	7	invariant 24: the OpenAI-compatible client sends no x-fuse-key
+2	8	invariant 24: the configured key is read and then dropped
+2	8	invariant 24: an empty key is refused instead of sending nothing
+2	8	invariant 24: an echoed key reaches the error unredacted
+2	8	invariant 24: a key with a space is accepted
+2	8	invariant 24: the header value is not marked sensitive
+2	8	invariant 24: the redaction marker's own comment reworded
+4	15	api_key_ref: the pasted key echoed back into the refusal
+4	7	api_key_ref: the resolution's own comment reworded
+3	23	invariant 26: money_set_unit_budget dropped from the ceremony list
+1	13	invariant 26: setting a unit cap becomes a viewer read
+5	29	invariant 26: a cap change with no reason reaches the Cloud
+5	10	invariant 26: an unread cap map reads as no cap
+5	12	invariant 26: the units module's own comment reworded
+1	15	invariant 28: list_runs hands the last model over as the run's model again
+1	8	invariant 28: the answer check ignores what the tools said about models
+1	8	invariant 28: the phrase list's own comment reworded
+5	0	felyx-fences-plane-text: the event of a summary goes out bare
+5	0	felyx-fences-plane-text: a read tool's result goes through the console's constructor
+5	0	felyx-fences-plane-text: a case file goes to the model through the plain constructor
+5	0	felyx-fences-plane-text: the agent file is gone
+5	0	felyx-fences-plane-text: a comment reworded
+2	16	invariant 38: a field nobody listed stays plain
+2	8	invariant 38: a closing tag passes through the escape
+2	8	invariant 38: an id that is a sentence stays plain
+3	16	invariant 38: an invented id passes
+3	8	invariant 38: an invented amount passes
+3	8	invariant 38: an explanation keeps its chain with an invented link
+3	8	invariant 38: a card goes out whatever the text asked
+3	8	invariant 38: a card on a run no tool returned goes out
+3	8	invariant 38: the check's own comment reworded
+4	25	invariant 33: the stop asks for a revocation and no ban
+4	10	invariant 33: a revocation with no ban counted as a ban
+4	10	invariant 33: the agent's runs are not killed
+2	23	invariant 33: agent_stop taken out of the ceremony column
+4	10	invariant 33: the stop module's own comment reworded
+6	18	invariant 36: the extra streams are named and never tailed
+6	9	invariant 36: a relative entry is taken instead of named
+6	9	invariant 36: a stream named twice is tailed twice
+6	19	invariant 36: a line claiming another plane in an extra stream is stored as that plane
+6	19	invariant 36: an extra stream is listed through a symlink
+6	9	invariant 36: the sources function's own comment reworded
+5	18	invariant 37: a plane that did not answer is left out of the case
+5	9	invariant 37: an identity refusal is filed under the agent it claimed
+5	9	invariant 37: a digest is taken of something other than the row
+5	19	invariant 37: a plane that failed to answer reads as one that had nothing
+5	10	invariant 37: the run timeline is left in insertion order
+2	5	invariant 37: the similar incidents include the incident itself
+4	28	invariant 37: reading a case becomes an admin act
+5	19	invariant 37: idryx is asked about the agent an identity refusal claimed
+5	10	invariant 37: the alerts of other identities are listed as the subject's
+5	10	invariant 37: the approvals of other runs are listed as this run's decisions
+5	9	invariant 37: the error-text bound's own comment reworded
+6	18	invariant 39: the model is offered the tools while it reads a case
+6	7	invariant 39: a tool the model asks for is run while it reads a case
+6	7	invariant 39: a plane's row text reaches the model plain
+6	7	invariant 39: the incident a case is about is not checked against the case
+6	7	invariant 39: the case prompt's own doc comment reworded
+1	23	invariant 40: a change on another run is counted as the incident's
+1	9	invariant 40: a loosening of the incident's own decision counts as stopping it
+1	9	invariant 40: a diverged replay is trusted
+1	9	invariant 40: a report with a forged row is believed
+1	9	invariant 40: outcomes that do not sum to the decisions replayed are believed
+5	25	invariant 40: the child inherits the console's environment
+5	13	invariant 40: the candidate is left behind when the run ends
+5	30	invariant 40: the replay's deadline is not enforced
+5	13	invariant 40: an empty candidate is run
+1	9	invariant 40: the limit on proofs in flight is ignored
+1	9	invariant 40: a slot is never given back
+5	13	invariant 40: a busy slot runs its proof anyway
+1	9	invariant 40: a replay that examined nothing answers no for the incident
+1	9	invariant 41: the amount handed to the CLI is the plain text of the micros
+1	9	invariant 41: a zero limit is accepted as a candidate
+1	9	invariant 41: a report for another candidate is believed
+1	9	invariant 41: a projection that is not the spend less the saving is believed
+1	9	invariant 41: calls blocked in no run are believed
+1	9	invariant 41: the whole trace's blocks count as stopping the incident
+1	9	invariant 41: the rest of the trace is the whole trace, the incident included
+1	9	invariant 41: a split over calls at the same step is called exact
+1	9	invariant 41: a copy that disagrees with its replay is believed
+1	9	invariant 41: a whole trace with fewer calls than the run is believed
+1	9	invariant 41: a run id that could break the query is put in it
+5	27	invariant 41: an empty copy is taken for a proof of nothing
+5	14	invariant 41: each child has a deadline of its own
+5	14	invariant 41: a busy slot runs a budget proof anyway
+5	14	invariant 41: the copy of the run is left behind when the proof ends
+5	14	invariant 41: the children inherit the console's environment
+6	18	invariant 42: members are sorted by their UTF-8 bytes
+6	9	invariant 42: an integer a double cannot hold is written rounded
+6	9	invariant 42: a number past 1e21 is written in positional form
+6	9	invariant 42: a control character is left unescaped
+6	9	invariant 42: a pack that is not in canonical form is accepted
+6	9	invariant 42: a pack that hashes to another digest is accepted
+6	9	invariant 42: a digest of any length is turned into a file name
+6	9	invariant 42: a note of any length is sealed
+3	19	invariant 42: a seal that was not journaled is stored anyway
+3	10	invariant 42: a digest that is not a digest is looked up on disk
+6	9	invariant 42: the canonical error's own doc comment reworded
+4	18	invariant 43: two causes named in one answer count as the first
+4	9	invariant 43: one word of a cause names it
+4	9	invariant 43: a withheld chain still counts as citing ids that exist
+4	9	invariant 43: any cause named counts as the true one
+4	9	invariant 43: a remedy that does not apply is counted as one that was replayed
+4	9	invariant 43: a packet never gives its cause away
+4	9	invariant 43: a refused key calls for a policy
+4	9	invariant 43: the bench's own doc comment reworded
+6	18	invariant 44: an event type is matched by its prefix
+6	9	invariant 44: a type nobody listed is guessed to be a policy incident
+6	9	invariant 44: a refused key is given a scenario that rehearses another failure
+6	9	invariant 44: an identity incident is offered a stop of the agent it claimed
+6	9	invariant 44: a stop is routed to the command that lifts a ban
+6	9	invariant 44: a stop of any text is accepted as a stop of an agent
+1	19	invariant 44: every remedy is said to fit every incident
+1	10	invariant 44: a scenario is said to be present without looking
+6	9	invariant 44: the kinds' own doc comment reworded
+1	9	invariant 41: the candidate's own doc comment reworded
+2	9	invariant 40: the outcomes' own doc comment reworded
+3	146	readme-numbers: a failing suite is not a smaller count
+5	0	one-test-binary-per-crate: no crates left to look at
+5	2	no-reader-leaves-a-pipe-early: a gate pipes its text into grep -q again
+5	1	no-reader-leaves-a-pipe-early: the pipe is carried over a line
+5	1	no-reader-leaves-a-pipe-early: a workflow step reads through the pipe
+5	1	no-reader-leaves-a-pipe-early: the words are only in a comment
+5	1	no-reader-leaves-a-pipe-early: the words are a command handed to another shell
+5	1	no-reader-leaves-a-pipe-early: the words are in a here-document
+5	1	no-reader-leaves-a-pipe-early: grep -c reads to the end of a pipe
+5	1	no-reader-leaves-a-pipe-early: a here-string has no pipe to leave
+5	1	no-reader-leaves-a-pipe-early: a substitution in quotes reads through the pipe
+5	1	no-reader-leaves-a-pipe-early: a long option leaves as early as a short one
+5	1	no-reader-leaves-a-pipe-early: a quote left open loses the reader its place
+5	1	no-reader-leaves-a-pipe-early: the reader stops knowing -q
+5	1	no-reader-leaves-a-pipe-early: the reader stops reporting what it finds
+5	1	no-reader-leaves-a-pipe-early: the reader starts reading quoted text
+5	0	no-reader-leaves-a-pipe-early: the control writes less than a pipe holds
+5	1	no-reader-leaves-a-pipe-early: no pipe is read
+5	1	no-reader-leaves-a-pipe-early: no shell file is read
+5	1	no-reader-leaves-a-pipe-early: no workflow step is read
+4	1	approval-token: a module outside the list reads the wire field
+4	0	approval-token: a new module holds a granted token
+4	0	approval-token: a holder writes to browser storage
+4	1	approval-token: a holder logs to the console
+4	0	approval-token: the policy view stays mounted across navigation
+4	0	approval-token: a change of view skips the question
+4	0	approval-token: the guarded setter no longer sets the view
+4	0	approval-token: the copilot crate names the call that mints it
+4	0	approval-token: the raw token derives Debug
+4	0	approval-token: the raw token gains a way to be read
+4	0	approval-token: the wardryx response prints its token
+4	0	approval-token: a third reader of the field in the policy commands
+4	0	approval-token: the answer to a decision may be cached
+4	0	approval-token: the module that holds it is gone
+4	0	approval-token: no module holds a token any more
+4	0	approval-token: a test may name the field, and a read of the host is no leak
+5	0	preview: the command that opens a preview journals it
+5	0	preview: Felyx is handed the preview key
+5	0	preview: the preview component renders HTML
+5	0	preview: a module outside the list holds a preview
+5	0	preview: a test may name the preview type
+5	0	preview: the preview component is gone
+1	38	invariant 48: an opened preview is not checked against the hold's digest
+1	19	invariant 48: the seal's binding leaves out the org
+2	28	invariant 48: a digest the browser sends counts without an open
+2	9	invariant 48: a grant of a sealed hold nobody opened is signed
+2	9	invariant 48: require_preview is ignored
+2	9	invariant 48: an open counts for any preview of the hold
+1	5	invariant 48: a malformed tcd or pvd is signed
+1	2	invariant 48: a statement naming what was shown goes out as version 1
+4	28	invariant 46: a grant answers with no raw token
+4	10	invariant 46: the journal keeps a copy of the token
+4	10	invariant 46: the raw token prints
+4	17	invariant 46: a Keyryx token is read from its first segment
+4	17	invariant 46: a grant with no decodable claims loses its token
+4	11	invariant 46: a decode error repeats what it refused
+4	33	invariant 46: the decide path logs the token
+6	18	invariant 46: the answer leaves no-store off
+4	17	invariant 46: the token type's own comment reworded
+5	18	invariant 47: policy_grant_tool leaves the ceremony column
+5	6	invariant 47: an approver may write a standing grant
+3	19	invariant 47: the grant stops asking for a proven chain
+3	10	invariant 47: a hold that came with a static key loses it
+3	10	invariant 47: a grant overwrites what the agent holds
+3	10	invariant 47: an id with no trust domain is written
+3	10	invariant 47: a hold of another kind is written
+3	10	invariant 47: a refused attempt leaves no record
+3	10	invariant 47: a comment in the policy's own file reworded
+6	1	invariant 50: the console sends a command no box handles
+6	0	invariant 50: an unhandled name on the line after its call
+6	0	invariant 50: a preview-only name the box now handles
+6	0	invariant 50: a preview-only name the preview does not answer
+6	0	invariant 50: no preview-only list to read
+6	0	invariant 50: a method call with a command-shaped string
+3	1	invariant 52: the publish job loses its if
+3	0	invariant 52: the pull request build gains the package scope
+3	0	invariant 52: an action pinned by a tag
+3	0	invariant 52: the image builds the demo
+3	0	invariant 52: no release workflow to read
+3	0	invariant 52: the pull request build is given write-all
+3	0	invariant 52: the publish condition is widened with an alternative
+3	0	invariant 52: a comment in the workflow reworded
+5	0	invariant 54: the image copies another trailryx release
+5	0	invariant 54: one trailryx crate pinned to another commit
+5	0	invariant 54: no trailryx dependency to read
+5	0	invariant 54: the label names another digest than the image copied
+5	0	invariant 54: a trailryx crate taken by tag instead of rev
+5	0	invariant 54: a comment beside the pin reworded
+4	3	teeth-shards: the shards together run every case once
+6	3	teeth-shards: a filter that drops every fifth case
+6	3	teeth-shards: a filter that runs a case in more than one shard
+6	3	teeth-shards: the listing prints nothing
+4	3	teeth-shards: a matrix that leaves the last shard out
+4	3	teeth-shards: the required check stops waiting for the shards
+4	3	teeth-shards: a red shard leaves the required check green
+4	3	teeth-shards: the required check can be skipped
+4	3	teeth-shards: a map line naming a case that does not exist
+5	3	teeth-shards: a map that names almost nothing is warned about
+4	3	teeth-shards: a reworded comment is not a fault
+5	0	coverage-floor: go below the floor
+5	0	coverage-floor: go above the floor
+5	0	coverage-floor: go counting nothing
+5	0	coverage-floor: rust below the floor
+5	0	coverage-floor: rust above the floor
+5	0	coverage-floor: rust counting nothing
+5	0	coverage-floor: py below the floor
+5	0	coverage-floor: py above the floor
+5	0	coverage-floor: py counting nothing
+5	0	coverage-floor: js below the floor
+5	0	coverage-floor: js above the floor
+5	0	coverage-floor: js counting nothing
+5	0	coverage-floor: no report at all
+5	0	coverage-floor: a file that is not a report
+5	0	coverage-floor: no floor recorded
+5	0	coverage-floor: ratchet: floor went down
+5	0	coverage-floor: ratchet: floor rose
+5	0	coverage-floor: ratchet: no floor file
+5	0	coverage-floor: the recorded floor parses
+5	0	coverage-floor: the recorded web floor parses
