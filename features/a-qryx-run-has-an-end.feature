@@ -10,7 +10,8 @@ Feature: A Qryx run has an end
     Then the Qryx process is stopped
     And the operator reads that it did not finish, never a report or a verdict
 
-  # @test:a_qryx_run_past_the_limit_is_refused_and_a_gone_caller_frees_nothing
+  # @test:a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing
+  # @test:every_qryx_client_has_the_limit_and_counts_in_one_set
   Scenario: Too many runs at once
     Given as many Qryx runs as the console allows
     When one more is asked for
@@ -21,3 +22,9 @@ Feature: A Qryx run has an end
     Given a report longer than a pipe holds
     When Qryx finishes in time
     Then the whole report arrives
+
+  # @test:a_qryx_answer_with_no_measure_is_refused
+  Scenario: A report too large to hold
+    Given a report larger than the console reads
+    When Qryx prints it
+    Then it is refused, never cut short and shown

@@ -203,7 +203,7 @@ pub struct EvidenceBuildDto {
 async fn ready_env(state: &&EvidenceState) -> Result<EvidenceEnv, EvidenceError> {
     let guard = state.inner.lock().await;
     match &*guard {
-        EvidenceInner::Ready(env) => Ok(env.clone()),
+        EvidenceInner::Ready(env) => Ok((**env).clone()),
         EvidenceInner::Bootstrapping => Err(EvidenceError::Bootstrapping),
     }
 }
@@ -550,7 +550,7 @@ mod tests {
                 default_traces_dir: None,
             }),
         };
-        match status_dto(&EvidenceInner::Ready(env)) {
+        match status_dto(&EvidenceInner::Ready(Box::new(env))) {
             EvidenceStatusDto::Ready {
                 qryx_available,
                 qryx_bin,
@@ -573,7 +573,7 @@ mod tests {
 
     #[test]
     fn status_dto_ready_with_nothing_resolved_disables_every_source() {
-        match status_dto(&EvidenceInner::Ready(EvidenceEnv::default())) {
+        match status_dto(&EvidenceInner::Ready(Box::default())) {
             EvidenceStatusDto::Ready {
                 qryx_available,
                 idryx_available,
@@ -604,7 +604,7 @@ mod tests {
             }),
             tokenfuse: None,
         };
-        match status_dto(&EvidenceInner::Ready(env)) {
+        match status_dto(&EvidenceInner::Ready(Box::new(env))) {
             EvidenceStatusDto::Ready {
                 idryx_available,
                 idryx_load_sources,

@@ -41,7 +41,7 @@
 pub mod budget;
 pub mod budget_commands;
 pub mod commands;
-pub mod slots;
+pub use genaryx_connectors::slots;
 
 use crate::case::Data;
 use serde::Serialize;

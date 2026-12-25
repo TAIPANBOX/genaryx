@@ -31,17 +31,15 @@
 //! real side effects on the filesystem outside the console (temp files qryx
 //! itself may write) but never touches any TAIPANBOX plane's state.
 //!
-//! Every qryx call is a synchronous process spawn+wait
-//! (`std::process::Command::output`, blocking IO) - run inside
+//! Every qryx call is a synchronous process spawn+wait (blocking IO), which
+//! the client bounds in time and in number - run inside
 //! `spawn_blocking`, mirroring `identity::commands::identity_rescan`'s
 //! identical discipline for `idryx detect`.
 
 use super::state::{CryptoClient, CryptoInner, CryptoState};
-use crate::proof::slots::Slots;
 use genaryx_connectors::{EvidenceReport, NcscReport, QryxError, VerifyOutcome};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 // ============================================================================
 // DTOs
@@ -107,12 +105,6 @@ fn status_dto(inner: &CryptoInner) -> CryptoStatusDto {
     }
 }
 
-/// How many qryx runs this panel has going at once, over every operator. One
-/// opening of the panel starts two.
-pub const MAX_CONCURRENT_QRYX: usize = 6;
-
-static QRYX_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(MAX_CONCURRENT_QRYX));
-
 /// Run a blocking qryx call off the async executor thread - shared by every
 /// command below.
 async fn run_blocking<T, F>(f: F) -> Result<T, CryptoError>
@@ -120,33 +112,12 @@ where
     F: FnOnce() -> Result<T, QryxError> + Send + 'static,
     T: Send + 'static,
 {
-    run_blocking_in(&QRYX_SLOTS, f).await
-}
-
-/// [`run_blocking`] under `slots`. A viewer may ask for a scan, so with no slot
-/// free the answer is an error at once, not one more process and not a queue.
-/// The task holds the slot: a caller that goes away does not free it while qryx
-/// still runs.
-async fn run_blocking_in<T, F>(slots: &Slots, f: F) -> Result<T, CryptoError>
-where
-    F: FnOnce() -> Result<T, QryxError> + Send + 'static,
-    T: Send + 'static,
-{
-    let slot = slots.try_acquire().map_err(|busy| CryptoError::Qryx {
-        message: format!(
-            "{} qryx runs are already going; try again when one has finished",
-            busy.limit
-        ),
-    })?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        f()
-    })
-    .await
-    .map_err(|e| CryptoError::Qryx {
-        message: format!("crypto scan task failed to run: {e}"),
-    })?
-    .map_err(CryptoError::from)
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| CryptoError::Qryx {
+            message: format!("crypto scan task failed to run: {e}"),
+        })?
+        .map_err(CryptoError::from)
 }
 
 // ============================================================================
@@ -226,51 +197,6 @@ pub async fn crypto_verify_evidence(
 mod tests {
     use super::*;
     use genaryx_connectors::QryxClient;
-    use std::time::{Duration, Instant};
-
-    /// A caller that goes away (a closed browser tab) drops the command, and
-    /// qryx still runs. The slot is held until the run itself ends.
-    #[tokio::test]
-    async fn a_qryx_run_past_the_limit_is_refused_and_a_gone_caller_frees_nothing() {
-        let slots = Slots::new(1);
-        let (started, running) = std::sync::mpsc::channel();
-        let (finish, finished) = std::sync::mpsc::channel::<()>();
-        let first = {
-            let slots = slots.clone();
-            tokio::spawn(async move {
-                run_blocking_in(&slots, move || {
-                    started.send(()).expect("the test listens");
-                    let _ = finished.recv();
-                    Ok(())
-                })
-                .await
-            })
-        };
-        tokio::task::spawn_blocking(move || running.recv())
-            .await
-            .expect("join")
-            .expect("the first run started");
-        first.abort();
-        assert!(first.await.is_err(), "the caller is gone");
-
-        match run_blocking_in(&slots, || Ok(())).await {
-            Err(CryptoError::Qryx { message }) => assert_eq!(
-                message,
-                "1 qryx runs are already going; try again when one has finished"
-            ),
-            other => panic!("a second run must be refused, got {other:?}"),
-        }
-
-        finish.send(()).expect("the first run listens");
-        let until = Instant::now() + Duration::from_secs(10);
-        while slots.in_use() > 0 && Instant::now() < until {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        assert!(
-            run_blocking_in(&slots, || Ok(())).await.is_ok(),
-            "the slot comes back when the run ends"
-        );
-    }
 
     #[test]
     fn status_dto_maps_bootstrapping_and_no_environment_directly() {

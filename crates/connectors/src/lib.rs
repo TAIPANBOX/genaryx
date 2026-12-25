@@ -95,6 +95,7 @@ mod idryx;
 mod mcp_stdio;
 mod mockryx;
 mod qryx;
+pub mod slots;
 mod sse_decoder;
 mod ssh;
 mod tokenfuse;
@@ -136,8 +137,9 @@ pub use mockryx::{
     MockryxClient, MockryxError, MockryxFinding, MockryxMetrics, MockryxReport, MockryxResult,
 };
 pub use qryx::{
-    EvidenceReport, EvidenceSummary, NcscDiscovery, NcscFinding, NcscFullMigration, NcscPriority,
-    NcscReport, QRYX_TIMEOUT, QryxClient, QryxError, Signature as QryxSignature, VerifyOutcome,
+    EvidenceReport, EvidenceSummary, MAX_CONCURRENT_QRYX, NcscDiscovery, NcscFinding,
+    NcscFullMigration, NcscPriority, NcscReport, QRYX_TIMEOUT, QryxClient, QryxError,
+    Signature as QryxSignature, VerifyOutcome,
 };
 pub use sse_decoder::{SseDecoder, SseEvent};
 pub use ssh::{SshClient, SshError, SshTarget};

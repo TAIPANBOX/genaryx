@@ -20,7 +20,7 @@
 //! A missing input is an answer that names it ([`ProofError::NotConfigured`]),
 //! never a proof that nothing changes.
 
-use super::slots::{MAX_CONCURRENT_PROOFS, Slots};
+use super::slots::Slots;
 use super::{ParseError, PolicyProof, ReplayReport, judge, parse_report};
 use crate::bus::AppState;
 use crate::case::Data;
@@ -45,6 +45,9 @@ pub const OUTPUT_CAP_BYTES: u64 = 1024 * 1024;
 
 /// The events file wardryx records its decisions in, under the bus directory.
 pub const WARDRYX_EVENTS_FILE: &str = "wardryx.ndjson";
+
+/// How many proofs the console process runs at once.
+pub const MAX_CONCURRENT_PROOFS: usize = 2;
 
 /// The slots every proof in this process shares. A viewer may ask for a proof,
 /// each one runs a child for up to [`REPLAY_TIMEOUT`], so how many run at once is

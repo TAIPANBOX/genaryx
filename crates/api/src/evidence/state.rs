@@ -67,7 +67,8 @@ pub enum EvidenceInner {
     /// The initial state from [`EvidenceState::pending`], until the
     /// background [`bootstrap`] task resolves.
     Bootstrapping,
-    Ready(EvidenceEnv),
+    /// Boxed: it is far larger than the other state.
+    Ready(Box<EvidenceEnv>),
 }
 
 /// Console-managed state wrapping [`EvidenceInner`] in an async mutex,
@@ -106,11 +107,11 @@ pub async fn bootstrap() -> EvidenceInner {
         tokenfuse_bin: r.tokenfuse_bin,
         default_traces_dir: r.default_traces_dir,
     });
-    EvidenceInner::Ready(EvidenceEnv {
+    EvidenceInner::Ready(Box::new(EvidenceEnv {
         qryx,
         idryx,
         tokenfuse,
-    })
+    }))
 }
 
 #[cfg(test)]

@@ -2093,7 +2093,7 @@ an absent invariant.
     reported by wardryx as "never kept", which is why a replay that could examine
     nothing is not answered for the incident.
     *(test: `crates/api/src/proof/tests.rs` (eleven, one a 200-seed hostile sweep),
-    `crates/api/src/proof/slots.rs` (four, one a 200-thread bound),
+    `crates/connectors/src/slots.rs` (four, one a 200-thread bound),
     `crates/api/tests/it/policy_proof_test.rs` (thirteen, a stand-in `wardryx` that
     records its arguments, its environment and its candidate),
     `crates/web/src/roles.rs`'s `proving_a_policy_is_a_viewer_read`. Red first: the
@@ -2645,19 +2645,22 @@ an absent invariant.
     `an_exit_without_the_verdict_on_the_named_key_is_no_pass`,
     `the_named_signer_reaches_qryx`,
     `changing_the_file_or_the_key_takes_the_answer_off_the_screen`.)*
-57. **A qryx run has an end, and the panel runs a bounded number of them.**
+57. **A qryx run has an end, and the console runs a bounded number of them.**
     `@decided 2026-12-25`: put a time limit on qryx before the next release. A
     viewer may ask for a scan and types its target, and the client waited for as
-    long as qryx ran. Every run of `QryxClient` is now killed at `QRYX_TIMEOUT`
-    (five minutes) and answers an error, never a report or a verdict; the Crypto
-    commands run at most `MAX_CONCURRENT_QRYX` at once and refuse the next.
+    long as qryx ran. `QryxClient` holds the bounds itself, so the Crypto panel,
+    the evidence pack and the copilot are all under them: a run is killed at
+    `QRYX_TIMEOUT` (five minutes), an answer over 64 MiB is refused, and at most
+    `MAX_CONCURRENT_QRYX` runs go at once, the next one refused at once. Each is an
+    error, never a report or a verdict.
     *(test: `a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict`,
     `a_qryx_that_leaves_its_output_open_is_not_waited_for`,
+    `a_qryx_answer_with_no_measure_is_refused`,
     `a_long_qryx_answer_arrives_whole`,
-    `a_qryx_run_past_the_limit_is_refused_and_a_gone_caller_frees_nothing`. Not
-    covered: a process qryx itself leaves behind is not killed, and a scan or a
-    check starts none; the evidence pack and the copilot run qryx under the time limit but
-    outside the count.)*
+    `a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing`,
+    `every_qryx_client_has_the_limit_and_counts_in_one_set`. Not covered: the
+    count is not per person, so one viewer can keep the others waiting for up to
+    five minutes at a time.)*
 
 ## Decisions that have no gate yet
 

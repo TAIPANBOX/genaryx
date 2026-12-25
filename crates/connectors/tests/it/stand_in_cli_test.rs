@@ -15,6 +15,8 @@ use genaryx_connectors::{
 };
 
 use crate::loopback::{closed_base, serve};
+use genaryx_connectors::slots::Slots;
+
 use crate::stand_in::{recorded_args, retry_busy, scratch_dir, script};
 
 /// What a stand-in wrote beside itself (`"$0.<ext>"`).
@@ -390,10 +392,7 @@ fn a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict() {
         began.elapsed() < Duration::from_secs(15),
         "the scan was not stopped"
     );
-    assert!(
-        matches!(scan, Err(QryxError::Timeout { seconds: 2 })),
-        "{scan:?}"
-    );
+    assert!(matches!(scan, Err(QryxError::Timeout { .. })), "{scan:?}");
     assert!(gone(), "the process outlived the answer");
 
     let check = retry_busy(|| q.verify_evidence(Path::new("/e.json"), Some("sha256:00")));
@@ -415,6 +414,56 @@ fn a_qryx_that_leaves_its_output_open_is_not_waited_for() {
         "it was waited for"
     );
     assert!(matches!(scan, Err(QryxError::Timeout { .. })), "{scan:?}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The limit is on processes, so it counts a run for as long as it runs.
+#[test]
+fn a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing() {
+    let dir = scratch_dir("qryx-busy");
+    let slow = script(&dir, "slow", "exec sleep 30\n");
+    let quick = script(&dir, "quick", ": > \"$0.ran\"\nprintf '{}'\n");
+    let slots = Slots::new(1);
+    let client = |bin: &Path| QryxClient::new(bin).with_slots(slots.clone());
+
+    let first = client(&slow).with_timeout(Duration::from_secs(3));
+    let running = std::thread::spawn(move || retry_busy(|| first.scan_cbom(Path::new("/src"))));
+    let until = Instant::now() + Duration::from_secs(10);
+    while slots.in_use() == 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let second = client(&quick).scan_cbom(Path::new("/src"));
+    match &second {
+        Err(e @ QryxError::Busy { limit: 1 }) => assert!(
+            e.to_string().contains("try again when one has finished"),
+            "{e}"
+        ),
+        other => panic!("a second run must be refused, got {other:?}"),
+    }
+    assert!(
+        !sidecar(&quick, "ran").exists(),
+        "a refused run started qryx"
+    );
+
+    let first = running.join().expect("the first run");
+    assert!(matches!(first, Err(QryxError::Timeout { .. })), "{first:?}");
+    assert_eq!(slots.in_use(), 0, "the place comes back when the run ends");
+    retry_busy(|| client(&quick).scan_cbom(Path::new("/src"))).expect("a place is free");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A report the console will not hold is refused, not cut short and read.
+#[test]
+fn a_qryx_answer_with_no_measure_is_refused() {
+    let dir = scratch_dir("qryx-huge");
+    let bin = script(&dir, "qryx", "head -c 70000000 /dev/zero\n");
+    let q = QryxClient::new(&bin).with_timeout(Duration::from_secs(60));
+    let raw = retry_busy(|| q.scan_cbom_raw(Path::new("/src")));
+    assert!(
+        matches!(raw, Err(QryxError::TooLong { mib: 64 })),
+        "{:?}",
+        raw.map(|b| b.len())
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

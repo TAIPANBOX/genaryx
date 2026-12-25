@@ -13,7 +13,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use genaryx_api::evidence::commands::{
     EvidenceBuildRequest, EvidenceError, EvidenceStatusDto, evidence_build, evidence_status,
 };
-use genaryx_api::evidence::state::{EvidenceEnv, EvidenceInner, EvidenceState};
+use genaryx_api::evidence::state::{EvidenceInner, EvidenceState};
 use genaryx_api::money::env::EnvSource;
 use genaryx_api::money::state::{BusHandle, MoneyClient, MoneyInner, MoneyState};
 use genaryx_connectors::CloudClient;
@@ -37,7 +37,7 @@ fn scratch(tag: &str) -> PathBuf {
 
 async fn ready_env() -> EvidenceState {
     let state = EvidenceState::pending();
-    *state.inner.lock().await = EvidenceInner::Ready(EvidenceEnv::default());
+    *state.inner.lock().await = EvidenceInner::Ready(Box::default());
     state
 }
 

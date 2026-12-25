@@ -1,20 +1,16 @@
-//! A bounded set of slots for the proofs that run a child process.
+//! A bounded set of slots for work that runs a child process.
 //!
-//! A proof runs a CLI for up to thirty seconds, and any viewer may ask for one.
-//! Without a bound, a viewer can start as many children as the box will allow.
-//! With one, a busy slot is an answer the caller can read ([`Busy`]), not a
-//! queue that grows until something gives. The slots are counted in the console
-//! process, shared by every kind of proof (slice 3's policy replay, slice 4's
-//! budget backtest), so the bound is on proofs and not on one tool.
+//! Any viewer may ask for a proof or a qryx scan. Without a bound, a viewer can
+//! start as many children as the box will allow. With one, a busy slot is an
+//! answer the caller can read ([`Busy`]), not a queue that grows until something
+//! gives. The slots are counted in the console process. The proofs share one
+//! set, over every kind of proof; the qryx runs share another.
 //!
 //! The slot is a guard: it is released when it is dropped, on every path out of
-//! the proof, a timeout and a panic included.
+//! the work, a timeout and a panic included.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-
-/// How many proofs the console process runs at once.
-pub const MAX_CONCURRENT_PROOFS: usize = 2;
 
 /// Every slot is taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
