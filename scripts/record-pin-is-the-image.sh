@@ -33,7 +33,8 @@ done
 
 # The release each pinned commit is, read with `git ls-remote --tags` (the
 # peeled commit). One row per pin this repository has used.
-known="cc3d2e8a7c49bf6843b735461032c6fc2c17df3b v1.6.0"
+known="cc3d2e8a7c49bf6843b735461032c6fc2c17df3b v1.6.0
+0c2249527fce05d5557d922e53d27c4c8da481db v1.9.0"
 
 deps=$(grep -E '^trailryx-[a-z-]+ *=' "$cargo_toml" || true)
 [ -n "$deps" ] || { echo "measured nothing: no trailryx dependency in $cargo_toml"; exit 2; }

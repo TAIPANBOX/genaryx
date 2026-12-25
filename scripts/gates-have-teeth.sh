@@ -1597,12 +1597,12 @@ record_pin_gate='./scripts/record-pin-is-the-image.sh'
 
 run_case "invariant 54: the image copies another trailryx release" fail \
 	"$record_pin_gate" \
-	"$(py 'edit("Dockerfile", "FROM ghcr.io/taipanbox/trailryx-node:v1.6.0@", "FROM ghcr.io/taipanbox/trailryx-node:v1.5.0@")')" \
+	"$(py 'edit("Dockerfile", "FROM ghcr.io/taipanbox/trailryx-node:v1.9.0@", "FROM ghcr.io/taipanbox/trailryx-node:v1.5.0@")')" \
 	"but the image copies trailryx-node v1.5.0"
 
 run_case "invariant 54: one trailryx crate pinned to another commit" fail \
 	"$record_pin_gate" \
-	"$(py 'edit("crates/api/Cargo.toml", "trailryx-record = { git = \"https://github.com/TAIPANBOX/trailryx\", rev = \"cc3d2e8a7c49bf6843b735461032c6fc2c17df3b\" }", "trailryx-record = { git = \"https://github.com/TAIPANBOX/trailryx\", rev = \"0000000000000000000000000000000000000000\" }")')" \
+	"$(py 'edit("crates/api/Cargo.toml", "trailryx-record = { git = \"https://github.com/TAIPANBOX/trailryx\", rev = \"0c2249527fce05d5557d922e53d27c4c8da481db\" }", "trailryx-record = { git = \"https://github.com/TAIPANBOX/trailryx\", rev = \"0000000000000000000000000000000000000000\" }")')" \
 	"more than one rev"
 
 run_case "invariant 54: no trailryx dependency to read" fail \
@@ -1615,12 +1615,12 @@ open(p, "w").write(s)')" \
 
 run_case "invariant 54: the label names another digest than the image copied" fail \
 	"$record_pin_gate" \
-	"$(py 'edit("Dockerfile", "LABEL dev.taipanbox.engine.trailryx=\"v1.6.0@sha256:68c4", "LABEL dev.taipanbox.engine.trailryx=\"v1.6.0@sha256:00c4")')" \
+	"$(py 'edit("Dockerfile", "LABEL dev.taipanbox.engine.trailryx=\"v1.9.0@sha256:0423", "LABEL dev.taipanbox.engine.trailryx=\"v1.9.0@sha256:0023")')" \
 	"does not label the trailryx engine as the image it copies"
 
 run_case "invariant 54: a trailryx crate taken by tag instead of rev" fail \
 	"$record_pin_gate" \
-	"$(py 'edit("crates/api/Cargo.toml", "trailryx-index = { git = \"https://github.com/TAIPANBOX/trailryx\", rev = \"cc3d2e8a7c49bf6843b735461032c6fc2c17df3b\" }", "trailryx-index = { git = \"https://github.com/TAIPANBOX/trailryx\", tag = \"v1.7.0\" }")')" \
+	"$(py 'edit("crates/api/Cargo.toml", "trailryx-index = { git = \"https://github.com/TAIPANBOX/trailryx\", rev = \"0c2249527fce05d5557d922e53d27c4c8da481db\" }", "trailryx-index = { git = \"https://github.com/TAIPANBOX/trailryx\", tag = \"v1.7.0\" }")')" \
 	"is not the trailryx repository at a full rev"
 
 run_case "invariant 54: a comment beside the pin reworded" pass \

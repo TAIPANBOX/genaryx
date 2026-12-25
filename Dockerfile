@@ -73,13 +73,13 @@ RUN cd qryx    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qryx
 # these are copied from the images the stack runs, by digest, and named in the
 # labels below. When a stack moves either plane, this repository cuts a patch
 # release with the new pin.
-FROM ghcr.io/taipanbox/wardryx:v2.8.0@sha256:f9b86a82114698f64a3251816ee0be6f80b4a6b2c239082b7035f1b4228f06aa AS wardryx-engine
-FROM ghcr.io/taipanbox/tokenfuse:v1.25.0@sha256:3a81dbcd116557eff54aae29e7d68104af8fc788265d58e71adf3f96fea03317 AS tokenfuse-engine
+FROM ghcr.io/taipanbox/wardryx:v2.10.1@sha256:74d1eb337b97991b967e3eaaa2f479470b7e42059ce9e6f2507421c2239ef8c7 AS wardryx-engine
+FROM ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e AS tokenfuse-engine
 # The Record tab (invariant 54) packs the store with `trailryx-node read
 # --pack` and checks the pack with `trailryx-verify`, so both come from the
 # trailryx release whose crates crates/api pins (scripts/record-pin-is-the-image.sh
 # holds the two equal). They are statically linked (musl).
-FROM ghcr.io/taipanbox/trailryx-node:v1.6.0@sha256:68c413c2d6d0bd3bde4ad3478e6ee9ebc3a95e5a0d1b26d1d1ca5f588baf20a8 AS trailryx-engine
+FROM ghcr.io/taipanbox/trailryx-node:v1.9.0@sha256:04232c404843939ec4475339dceb2314e7d6076b42cf9c546018fd0098ff2f59 AS trailryx-engine
 
 # --- runtime ----------------------------------------------------------------
 FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
@@ -95,9 +95,9 @@ LABEL org.opencontainers.image.title="genaryx"
 # repository's public visibility. `publish` still checks a stranger can pull it.
 LABEL org.opencontainers.image.source="https://github.com/TAIPANBOX/genaryx"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
-LABEL dev.taipanbox.engine.wardryx="v2.8.0@sha256:f9b86a82114698f64a3251816ee0be6f80b4a6b2c239082b7035f1b4228f06aa"
-LABEL dev.taipanbox.engine.tokenfuse="v1.25.0@sha256:3a81dbcd116557eff54aae29e7d68104af8fc788265d58e71adf3f96fea03317"
-LABEL dev.taipanbox.engine.trailryx="v1.6.0@sha256:68c413c2d6d0bd3bde4ad3478e6ee9ebc3a95e5a0d1b26d1d1ca5f588baf20a8"
+LABEL dev.taipanbox.engine.wardryx="v2.10.1@sha256:74d1eb337b97991b967e3eaaa2f479470b7e42059ce9e6f2507421c2239ef8c7"
+LABEL dev.taipanbox.engine.tokenfuse="v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e"
+LABEL dev.taipanbox.engine.trailryx="v1.9.0@sha256:04232c404843939ec4475339dceb2314e7d6076b42cf9c546018fd0098ff2f59"
 
 # The two Python tools, installed as real commands (`verdryx`, `engram-mcp`).
 # `[traces]` is pyarrow: `verdryx slo` reads the gateway's Parquet traces.
