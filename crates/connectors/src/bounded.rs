@@ -140,6 +140,8 @@ mod tests {
             started.elapsed() < Duration::from_secs(1),
             "it was waited for"
         );
+        // Long enough for the thread it was left to, short of the process's end.
+        sleep(Duration::from_millis(500));
         assert_eq!(slots.in_use(), 1, "the process is still there");
         while slots.in_use() > 0 && started.elapsed() < Duration::from_secs(20) {
             sleep(POLL);
