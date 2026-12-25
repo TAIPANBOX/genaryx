@@ -111,7 +111,7 @@ export interface EvidenceSummary {
 }
 
 /** Mirrors `genaryx_connectors::EvidenceReport` (`--format evidence`) - a
- * CNSA 2.0 compliance attestation with a self-verifying digest and an
+ * CNSA 2.0 compliance attestation with a digest of its own content and an
  * optional detached signature. `assets` is kept untyped, same as the Rust
  * side: a large, display-only CNSA-per-asset shape. */
 export interface EvidenceReport {
@@ -130,9 +130,11 @@ export interface EvidenceReport {
 }
 
 /** Mirrors `genaryx_connectors::VerifyOutcome` (`qryx verify-evidence`'s
- * result). `verified: false` is a real "not verified" answer, not an
- * error. */
+ * result). `verified`: signed by the key the operator named.
+ * `signer_unchecked`: no key was named, so only the file's own consistency was
+ * checked. Both false: qryx refused the file, which is an answer, not an error. */
 export interface VerifyOutcome {
   verified: boolean;
+  signer_unchecked: boolean;
   message: string;
 }

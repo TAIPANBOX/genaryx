@@ -22,7 +22,8 @@
 //! supplies the path to an evidence JSON file that already exists on disk
 //! (e.g. one saved from a previous qryx run, or - once W3's Evidence Center
 //! exists - one it wrote), exactly matching `QryxClient::verify_evidence`'s
-//! own signature (`file: &Path`, not a report value). See
+//! own signature (`file: &Path`, not a report value). The operator also names the key
+//! the file must be signed by; with none the answer is never "verified". See
 //! `CryptoEvidence.tsx` for the two-form UI this implies.
 //!
 //! Read-only in the sense that matters here (no plane-mutating command, no
@@ -174,16 +175,22 @@ pub async fn crypto_scan_evidence(
     .await
 }
 
-/// `qryx verify-evidence <file>` - recompute the digest and check the
-/// signature of a SAVED evidence JSON file. See this module's doc comment
+/// `qryx verify-evidence [--signer <fingerprint>] <file>` - recompute the digest
+/// and check the signature of a SAVED evidence JSON file. See this module's doc comment
 /// for why this is deliberately decoupled from [`crypto_scan_evidence`]'s
 /// in-memory result rather than round-tripping it.
 pub async fn crypto_verify_evidence(
     file: String,
+    signer: Option<String>,
     state: &CryptoState,
 ) -> Result<VerifyOutcome, CryptoError> {
     let client = ready_client(&state).await?;
-    run_blocking(move || client.client.verify_evidence(Path::new(&file))).await
+    run_blocking(move || {
+        client
+            .client
+            .verify_evidence(Path::new(&file), signer.as_deref())
+    })
+    .await
 }
 
 #[cfg(test)]

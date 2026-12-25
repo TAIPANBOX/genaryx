@@ -130,28 +130,58 @@ describe("building an evidence bundle", () => {
 });
 
 describe("verifying a saved evidence file", () => {
-  async function verifyWith(path: string) {
+  async function verifyWith(path: string, signer = "") {
     const inputs = host.querySelectorAll("input");
     await typeInto(inputs[1] as HTMLInputElement, path);
+    await typeInto(inputs[2] as HTMLInputElement, signer);
     await click(button("Verify"));
   }
 
   it("a_verified_file_says_verified_with_the_message", async () => {
-    verify.mockResolvedValue({ verified: true, message: "digest matches" });
-    await verifyWith("/tmp/e.json");
-    expect(verify).toHaveBeenCalledWith("/tmp/e.json");
+    verify.mockResolvedValue({ verified: true, signer_unchecked: false, message: "digest matches" });
+    await verifyWith("/tmp/e.json", "sha256:0123456789abcdef");
+    expect(verify).toHaveBeenCalledWith("/tmp/e.json", "sha256:0123456789abcdef");
     expect(host.textContent).toContain("VERIFIED - digest matches");
     expect(host.textContent).not.toContain("NOT VERIFIED");
   });
 
   it("a_file_that_does_not_verify_says_not_verified_not_an_error", async () => {
-    verify.mockResolvedValue({ verified: false, message: "digest differs" });
+    verify.mockResolvedValue({ verified: false, signer_unchecked: false, message: "digest differs" });
     await verifyWith("/tmp/e.json");
     expect(host.textContent).toContain("NOT VERIFIED - digest differs");
   });
 
+  it("a_file_checked_with_no_key_named_says_the_signer_was_not_checked", async () => {
+    verify.mockResolvedValue({ verified: false, signer_unchecked: true, message: "no signer pinned" });
+    await verifyWith("/tmp/e.json");
+    expect(verify).toHaveBeenCalledWith("/tmp/e.json", "");
+    expect(host.textContent).toContain("SIGNER NOT CHECKED - no signer pinned");
+    expect(host.textContent).not.toContain("VERIFIED");
+  });
+
+  it("changing_the_file_or_the_key_takes_the_answer_off_the_screen", async () => {
+    verify.mockResolvedValue({ verified: true, signer_unchecked: false, message: "signed" });
+    for (const [i, next] of [[1, "/tmp/other.json"], [2, ""]] as const) {
+      await verifyWith("/tmp/e.json", "sha256:0123456789abcdef");
+      expect(host.textContent).toContain("VERIFIED - signed");
+      await typeInto(host.querySelectorAll("input")[i] as HTMLInputElement, next);
+      expect(host.textContent).not.toContain("VERIFIED");
+    }
+  });
+
+  it("the_file_and_the_key_cannot_change_while_qryx_runs", async () => {
+    let answer: (o: { verified: boolean; signer_unchecked: boolean; message: string }) => void = () => {};
+    verify.mockReturnValue(new Promise((r) => { answer = r; }));
+    await verifyWith("/tmp/e.json", "sha256:0123456789abcdef");
+    const [, file, key] = Array.from(host.querySelectorAll("input"));
+    expect([file.disabled, key.disabled]).toEqual([true, true]);
+    await act(async () => answer({ verified: true, signer_unchecked: false, message: "signed" }));
+    expect([file.disabled, key.disabled]).toEqual([false, false]);
+    expect(host.textContent).toContain("VERIFIED - signed");
+  });
+
   it("a_failed_check_prints_the_error_and_clears_an_earlier_outcome", async () => {
-    verify.mockResolvedValueOnce({ verified: true, message: "ok" });
+    verify.mockResolvedValueOnce({ verified: true, signer_unchecked: false, message: "ok" });
     await verifyWith("/tmp/e.json");
     verify.mockRejectedValueOnce({ kind: "qryx", message: "unreadable file" });
     await click(button("Verify"));

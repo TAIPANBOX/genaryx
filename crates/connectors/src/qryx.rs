@@ -17,7 +17,8 @@
 //!
 //! Flags precede the positional path (`qryx <cmd> [flags] <path>`; Go's `flag`
 //! stops at the first positional, per qryx's own CLAUDE.md), so every arg list
-//! here puts `--format …`/`--sign-key …` before the target.
+//! here puts `--format …`/`--sign-key …` before the target. The target comes
+//! after `--`: it is the operator's text and is never read as a flag.
 //!
 //! ## Exit codes are signal, not just success/failure
 //!
@@ -29,8 +30,10 @@
 //! (A gate-flag-carrying call is a W3/CI concern; when we add it we will read
 //! the code explicitly rather than treat 2/3 as errors.) [`QryxClient::verify_evidence`]
 //! is the one method that reads the exit code itself: `verify-evidence` exits `0`
-//! for VERIFIED and nonzero for "not verified," and BOTH are legitimate answers,
-//! never a connector error - only a spawn failure is.
+//! for a file signed by the key named with `--signer`, `4` (since qryx 1.3.0; `0`
+//! before it) for a consistent file when no key was named, and `1` for a file it
+//! refuses. All are legitimate answers, never a connector error - only a spawn
+//! failure is.
 //!
 //! ## Fail-closed (06 §0.5)
 //!
@@ -223,13 +226,16 @@ pub struct Signature {
     pub public_key: String,
 }
 
-/// The result of [`QryxClient::verify_evidence`]. `verified` reflects qryx's
-/// exit status (0 = VERIFIED); `message` is qryx's own stdout/stderr line so the
-/// panel can show the algorithm + key fingerprint it reported (or the failure
-/// reason). A `false` here is a real "not verified" answer, not an error.
+/// The result of [`QryxClient::verify_evidence`]. `verified` means the file is
+/// signed by the key the caller named: exit 0 and a verdict line naming that key.
+/// `signer_unchecked` means no key was named and qryx found the file consistent
+/// with the key inside it, which says nothing about who signed it. Both false:
+/// qryx refused the file. `message` is qryx's own stdout/stderr line so the panel
+/// can show the algorithm + key fingerprint it reported (or the failure reason).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct VerifyOutcome {
     pub verified: bool,
+    pub signer_unchecked: bool,
     pub message: String,
 }
 
@@ -289,7 +295,7 @@ impl QryxClient {
     /// `qryx scan --format ncsc <path>` -> the [`NcscReport`] PQC timeline.
     pub fn scan_ncsc(&self, path: &Path) -> Result<NcscReport, QryxError> {
         let p = path.to_string_lossy();
-        self.run_json(&["scan", "--format", "ncsc", &p])
+        self.run_json(&["scan", "--format", "ncsc", "--", &p])
     }
 
     /// `qryx scan --format cbom <path>` -> the CycloneDX 1.6 CBOM as raw JSON.
@@ -297,14 +303,14 @@ impl QryxClient {
     /// renders as an inventory, not a shape this connector reasons over.
     pub fn scan_cbom(&self, path: &Path) -> Result<serde_json::Value, QryxError> {
         let p = path.to_string_lossy();
-        self.run_json(&["scan", "--format", "cbom", &p])
+        self.run_json(&["scan", "--format", "cbom", "--", &p])
     }
 
     /// `qryx scan --format cbom <path>` -> the CBOM's raw JSON bytes, for the
     /// Evidence Center to capture verbatim.
     pub fn scan_cbom_raw(&self, path: &Path) -> Result<Vec<u8>, QryxError> {
         let p = path.to_string_lossy();
-        self.run_bytes(&["scan", "--format", "cbom", &p])
+        self.run_bytes(&["scan", "--format", "cbom", "--", &p])
     }
 
     /// `qryx scan --format evidence [--sign-key <pem>] <path>` -> the CNSA
@@ -323,9 +329,9 @@ impl QryxClient {
         let args: Vec<&str> = match sign_key {
             Some(k) => {
                 key = k.to_string_lossy();
-                vec!["scan", "--format", "evidence", "--sign-key", &key, &p]
+                vec!["scan", "--format", "evidence", "--sign-key", &key, "--", &p]
             }
-            None => vec!["scan", "--format", "evidence", &p],
+            None => vec!["scan", "--format", "evidence", "--", &p],
         };
         self.run_bytes(&args)
     }
@@ -333,7 +339,7 @@ impl QryxClient {
     /// `qryx scan --format evidence [--sign-key <pem>] <path>` -> the
     /// [`EvidenceReport`] CNSA attestation. Pass `sign_key` to embed a detached
     /// signature (ed25519 / ecdsa-p256 / ml-dsa-*); omit it for an unsigned,
-    /// still-self-verifying (digest-only) bundle.
+    /// bundle, whose digest shows an accidental change and nothing more.
     pub fn scan_evidence(
         &self,
         path: &Path,
@@ -344,9 +350,9 @@ impl QryxClient {
         let args: Vec<&str> = match sign_key {
             Some(k) => {
                 key = k.to_string_lossy();
-                vec!["scan", "--format", "evidence", "--sign-key", &key, &p]
+                vec!["scan", "--format", "evidence", "--sign-key", &key, "--", &p]
             }
-            None => vec!["scan", "--format", "evidence", &p],
+            None => vec!["scan", "--format", "evidence", "--", &p],
         };
         self.run_json(&args)
     }
@@ -358,20 +364,39 @@ impl QryxClient {
     /// gives the Crypto panel a structured per-asset view here.
     pub fn agents_evidence(&self, path: &Path) -> Result<EvidenceReport, QryxError> {
         let p = path.to_string_lossy();
-        self.run_json(&["agents", "--format", "evidence", &p])
+        self.run_json(&["agents", "--format", "evidence", "--", &p])
     }
 
-    /// `qryx verify-evidence <file>` -> recompute the digest AND check the
-    /// signature. Reads the exit code itself: `0` = VERIFIED, nonzero = not
-    /// verified; both are legitimate [`VerifyOutcome`]s, and only a spawn
-    /// failure is a [`QryxError`]. The `message` carries qryx's own reported
-    /// line (algorithm + key fingerprint on success, reason on failure).
-    pub fn verify_evidence(&self, file: &Path) -> Result<VerifyOutcome, QryxError> {
+    /// `qryx verify-evidence [--signer <fingerprint>] <file>` -> recompute the
+    /// digest AND check the signature. `signer` is the fingerprint of the key the
+    /// file must be signed by; blank is the same as none. With none the key inside
+    /// the file is all qryx has, a forger who signs again brings their own, so the
+    /// outcome is never `verified`, whichever qryx answers. Every answer is a
+    /// [`VerifyOutcome`]; only a spawn failure is a [`QryxError`].
+    pub fn verify_evidence(
+        &self,
+        file: &Path,
+        signer: Option<&str>,
+    ) -> Result<VerifyOutcome, QryxError> {
         let f = file.to_string_lossy();
-        let out = self.run_raw(&["verify-evidence", &f])?;
-        let verified = out.status.success();
+        let signer = signer.map(str::trim).filter(|s| !s.is_empty());
+        let mut args = vec!["verify-evidence"];
+        if let Some(s) = signer {
+            args.extend(["--signer", s]);
+        }
+        args.extend(["--", &f]);
+        let out = self.run_raw(&args)?;
+        let signer_unchecked = signer.is_none() && matches!(out.status.code(), Some(0 | 4));
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
+        // Exit 0 alone is not the verdict: the line must name the key asked about.
+        let verified = signer.is_some_and(|s| {
+            out.status.success()
+                && stdout.trim().starts_with("evidence: VERIFIED (")
+                && stdout
+                    .trim()
+                    .ends_with(&format!("signed by the expected key {s})"))
+        });
         // qryx prints the verdict on stdout ("evidence: VERIFIED (…)"); on
         // failure the reason may be on stderr. Prefer whichever is non-empty.
         let message = {
@@ -382,7 +407,11 @@ impl QryxClient {
                 s.to_string()
             }
         };
-        Ok(VerifyOutcome { verified, message })
+        Ok(VerifyOutcome {
+            verified,
+            signer_unchecked,
+            message,
+        })
     }
 }
 

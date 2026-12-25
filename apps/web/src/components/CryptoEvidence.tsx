@@ -172,10 +172,12 @@ function PathInput({
   value,
   onChange,
   placeholder,
+  disabled = false,
 }: {
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
+  disabled?: boolean;
 }) {
   return (
     <input
@@ -191,6 +193,7 @@ function PathInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
+      disabled={disabled}
       spellCheck={false}
     />
   );
@@ -213,6 +216,7 @@ export function CryptoEvidence({ defaultPath, environment }: { defaultPath: stri
   const [builtAtMs, setBuiltAtMs] = useState<number | null>(null);
 
   const [verifyPath, setVerifyPath] = useState("");
+  const [signer, setSigner] = useState("");
   const [outcome, setOutcome] = useState<VerifyOutcome | null>(null);
   const [verifyError, setVerifyError] = useState<CryptoError | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -241,14 +245,22 @@ export function CryptoEvidence({ defaultPath, environment }: { defaultPath: stri
     setVerifyError(null);
     setOutcome(null);
     try {
-      const o = await verifyEvidence(verifyPath);
+      const o = await verifyEvidence(verifyPath, signer);
       setOutcome(o);
     } catch (err) {
       setVerifyError(err as CryptoError);
     } finally {
       setVerifying(false);
     }
-  }, [verifyPath]);
+  }, [verifyPath, signer]);
+
+  // An answer is about the file and the key it was asked for: changing either
+  // takes it off the screen, and neither changes while qryx is running.
+  const edited = (set: (next: string) => void) => (next: string) => {
+    set(next);
+    setOutcome(null);
+    setVerifyError(null);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -353,10 +365,13 @@ export function CryptoEvidence({ defaultPath, environment }: { defaultPath: stri
       <div className="d-card px-4 py-3 flex flex-col gap-2.5">
         <span className="text-[11.5px]" style={{ color: "var(--dim)", lineHeight: 1.6 }}>
           Verify a saved evidence JSON file&apos;s digest and signature - a file already on disk (e.g. from a previous
-          qryx run), not necessarily the bundle built above.
+          qryx run), not necessarily the bundle built above. Name the key you expect it to be signed by: without it the
+          check shows only that the file agrees with the key inside it, not who signed it. Take the
+          fingerprint from whoever signed the file, not from the file.
         </span>
         <div className="flex items-center gap-2">
-          <PathInput value={verifyPath} onChange={setVerifyPath} placeholder="/path/to/evidence.json" />
+          <PathInput value={verifyPath} onChange={edited(setVerifyPath)} placeholder="/path/to/evidence.json" disabled={verifying} />
+          <PathInput value={signer} onChange={edited(setSigner)} placeholder="expected signer, sha256:..." disabled={verifying} />
           <button
             type="button"
             className="icon-btn"
@@ -373,8 +388,18 @@ export function CryptoEvidence({ defaultPath, environment }: { defaultPath: stri
           </span>
         )}
         {outcome && (
-          <span className="mono text-[11.5px]" style={{ color: outcome.verified ? "var(--sev-low)" : "var(--sev-high)" }}>
-            {outcome.verified ? "VERIFIED" : "NOT VERIFIED"} - {outcome.message}
+          <span
+            className="mono text-[11.5px]"
+            style={{
+              color: outcome.verified
+                ? "var(--sev-low)"
+                : outcome.signer_unchecked
+                  ? "var(--sev-medium)"
+                  : "var(--sev-high)",
+            }}
+          >
+            {outcome.verified ? "VERIFIED" : outcome.signer_unchecked ? "SIGNER NOT CHECKED" : "NOT VERIFIED"} -{" "}
+            {outcome.message}
           </span>
         )}
       </div>

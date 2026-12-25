@@ -490,7 +490,7 @@ describe("arriving from an alert mail's link", () => {
 });
 
 describe("on-demand scans and checks in the demo world", () => {
-  it("Crypto: a scan shows the inventory the demo's scan reports, and evidence builds and verifies", async () => {
+  it("Crypto: a scan shows the inventory the demo's scan reports, and an unsigned bundle builds and does not verify", async () => {
     const { CryptoView } = await import("./components/CryptoView");
     const host = await show(createElement(CryptoView));
     const scanInput = host.querySelector<HTMLInputElement>('[placeholder="/path/to/scan"]');
@@ -517,7 +517,7 @@ describe("on-demand scans and checks in the demo world", () => {
       if (verifyInput) await act(async () => typeInto(verifyInput, "/tmp/evidence.json"));
       await act(async () => button(host, /^(Verify|Verifying\.\.\.)$/).click());
       await settle();
-      expect(host.textContent).toContain("digest matches");
+      expect(host.textContent).toContain("NOT VERIFIED - qryx: verify-evidence: evidence is not signed");
     }
   });
 

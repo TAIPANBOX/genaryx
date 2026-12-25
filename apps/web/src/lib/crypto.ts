@@ -49,11 +49,11 @@ export const scanCbom = (path: string): Promise<unknown> => call<unknown>("crypt
 export const scanEvidence = (path: string): Promise<EvidenceReport> =>
   call<EvidenceReport>("crypto_scan_evidence", { path, sign_key: null });
 
-/** `qryx verify-evidence <file>` - a saved evidence JSON file already on
+/** `qryx verify-evidence [--signer <fingerprint>] <file>` - a saved evidence JSON file already on
  * disk, deliberately decoupled from `scanEvidence`'s in-memory result (see
  * `crypto::commands`'s module doc for why). */
-export const verifyEvidence = (file: string): Promise<VerifyOutcome> =>
-  call<VerifyOutcome>("crypto_verify_evidence", { file });
+export const verifyEvidence = (file: string, signer: string): Promise<VerifyOutcome> =>
+  call<VerifyOutcome>("crypto_verify_evidence", { file, signer: signer.trim() || null });
 
 /** Human-readable text for any `CryptoError` - used for the plain error
  * banner. */

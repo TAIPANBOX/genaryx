@@ -81,9 +81,8 @@ pub struct Artifact {
     pub source: String,
     /// The producing tool's version, when known.
     pub tool_version: Option<String>,
-    /// The artifact's OWN self-verification status, when it self-verifies (Qryx
-    /// evidence `"VERIFIED (ml-dsa-65 …)"`, the Cloud audit chain verdict), else
-    /// `None`.
+    /// What can be said about checking the artifact (the Cloud audit chain
+    /// verdict, how to check a Qryx evidence file), else `None`.
     pub verify_status: Option<String>,
     /// The exact bytes the tool emitted.
     pub bytes: Vec<u8>,

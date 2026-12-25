@@ -2631,6 +2631,22 @@ an absent invariant.
     `gates-have-teeth.sh`. Not covered: that branch protection still requires the
     check named `core (rust)`.)*
 
+56. **A saved evidence file is VERIFIED only against a key the operator named.**
+    `@decided 2026-12-25`: pass `--signer` to qryx. The public key travels
+    inside the file, so with no key named qryx can say only that the file agrees
+    with itself; the console read exit 0 as the verdict and printed VERIFIED
+    beside qryx's own "not verified: no signer pinned", and qryx 1.3.0, which
+    exits 4 there, would have left no file able to pass. VERIFIED now needs a
+    named key, exit 0 and qryx's verdict line naming that key; no key named
+    reads SIGNER NOT CHECKED; changing the file or the key takes the answer off
+    the screen. The operator's paths reach qryx after `--`, never as flags.
+    *(test: `verify_evidence_reads_the_exit_code_as_the_verdict`,
+    `a_file_checked_against_no_key_is_never_verified`,
+    `an_exit_without_the_verdict_on_the_named_key_is_no_pass`,
+    `the_named_signer_reaches_qryx`,
+    `changing_the_file_or_the_key_takes_the_answer_off_the_screen`. Not covered:
+    a time limit on the qryx process.)*
+
 ## Decisions that have no gate yet
 
 This list is debt, and it is here to stay visible rather than to be tidy.

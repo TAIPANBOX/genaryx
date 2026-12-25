@@ -3208,7 +3208,7 @@ function mockEvidenceBuild() {
       operator: `user://${ORG}/ops`,
       org: ORG,
       artifacts: [
-        { name: "PQC crypto inventory", filename: "qryx-cbom.json", content_type: "application/json", source: "qryx", tool_version: "qryx 0.9.2", verify_status: "self-verified", sha256: fakeSha("cbom"), size_bytes: 48213 },
+        { name: "PQC crypto inventory", filename: "qryx-cbom.json", content_type: "application/json", source: "qryx", tool_version: "qryx 0.9.2", verify_status: null, sha256: fakeSha("cbom"), size_bytes: 48213 },
         { name: "CNSA 2.0 compliance", filename: "qryx-evidence.json", content_type: "application/json", source: "qryx", tool_version: "qryx 0.9.2", verify_status: "digest-ok", sha256: fakeSha("ev"), size_bytes: 12904 },
         { name: "Identity snapshot", filename: "idryx-identities.json", content_type: "application/json", source: "idryx", tool_version: "idryx 0.8.1", verify_status: null, sha256: fakeSha("idryx"), size_bytes: 20481 },
         { name: "Cloud audit chain", filename: "tokenfuse-audit.ndjson", content_type: "application/x-ndjson", source: "tokenfuse", tool_version: "cloud 0.4.0", verify_status: "chain-intact", sha256: fakeSha("audit"), size_bytes: 91002 },
@@ -4665,7 +4665,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "crypto_scan_ncsc": return r(mockNcsc(String(args?.path ?? "/root")));
     case "crypto_scan_cbom": return r(mockCbom());
     case "crypto_scan_evidence": return r(mockCryptoEvidence(String(args?.path ?? "/root")));
-    case "crypto_verify_evidence": return r({ verified: true, message: "digest matches; unsigned bundle, so there is no signature to check" });
+    case "crypto_verify_evidence": return r({ verified: false, signer_unchecked: false, message: "qryx: verify-evidence: evidence is not signed" });
 
     // ---- drills (Mockryx), on-demand ----
     case "drills_run": return r(mockDrillReport());
@@ -5221,10 +5221,10 @@ function bankEvidenceBuild() {
         { name: "Gateway record, month to date", filename: `tokenfuse-records-${bank.scenarioMonth()}.ndjson`, content_type: "application/x-ndjson", source: "tokenfuse", tool_version: "cloud 1.8.0", verify_status: "chain-intact", sha256: fakeSha("bank-records"), size_bytes: 412_884_120 },
         { name: "FOCUS 1.2 daily exports", filename: `focus-${bank.scenarioMonth()}.zip`, content_type: "application/zip", source: "tokenfuse", tool_version: "cloud 1.8.0", verify_status: "digest-ok", sha256: fakeSha("bank-focus"), size_bytes: 18_220_311 },
         { name: "Sealed audit record", filename: "trailryx-segments.tar", content_type: "application/x-tar", source: "trailryx", tool_version: "trailryx 1.2.0", verify_status: "root-signed", sha256: fakeSha("bank-trail"), size_bytes: 96_440_002 },
-        { name: "Behaviour incidents", filename: "incidents.json", content_type: "application/json", source: "genaryx", tool_version: "genaryx", verify_status: "self-verified", sha256: fakeSha("bank-inc"), size_bytes: 61_204 },
+        { name: "Behaviour incidents", filename: "incidents.json", content_type: "application/json", source: "genaryx", tool_version: "genaryx", verify_status: null, sha256: fakeSha("bank-inc"), size_bytes: 61_204 },
         { name: "Identity snapshot", filename: "idryx-identities.json", content_type: "application/json", source: "idryx", tool_version: "idryx 0.8.1", verify_status: null, sha256: fakeSha("bank-idryx"), size_bytes: 288_410 },
         { name: "Verdryx quality", filename: "verdryx-runs.json", content_type: "application/json", source: "verdryx", tool_version: "verdryx 1.1.0", verify_status: "digest-ok", sha256: fakeSha("bank-verdryx"), size_bytes: 44_008 },
-        { name: "PQC crypto inventory", filename: "qryx-cbom.json", content_type: "application/json", source: "qryx", tool_version: "qryx 0.9.2", verify_status: "self-verified", sha256: fakeSha("bank-cbom"), size_bytes: 48_213 },
+        { name: "PQC crypto inventory", filename: "qryx-cbom.json", content_type: "application/json", source: "qryx", tool_version: "qryx 0.9.2", verify_status: null, sha256: fakeSha("bank-cbom"), size_bytes: 48_213 },
       ],
       missing: [],
     },
