@@ -2651,14 +2651,18 @@ an absent invariant.
     long as qryx ran. `QryxClient` holds the bounds itself, so the Crypto panel,
     the evidence pack and the copilot are all under them: a run is killed at
     `QRYX_TIMEOUT` (five minutes), an answer over 64 MiB is refused, and at most
-    `MAX_CONCURRENT_QRYX` runs go at once, the next one refused at once. Each is an
-    error, never a report or a verdict.
+    `MAX_CONCURRENT_QRYX` runs go at once for the panel and the copilot together
+    and two for the evidence packs, the next one refused at once. A run counts
+    until its process is gone and its answer is read. Each is an error, never a
+    report or a verdict.
     *(test: `a_qryx_that_does_not_finish_is_stopped_and_gives_no_verdict`,
     `a_qryx_that_leaves_its_output_open_is_not_waited_for`,
     `a_qryx_answer_with_no_measure_is_refused`,
     `a_long_qryx_answer_arrives_whole`,
     `a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing`,
-    `every_qryx_client_has_the_limit_and_counts_in_one_set`. Not covered: the
+    `every_qryx_client_has_the_limit_and_counts_in_one_set`,
+    `a_process_that_outlives_its_stop_keeps_its_place`,
+    `a_pack_counts_its_qryx_runs_apart_from_the_scans`. Not covered: the
     count is not per person, so one viewer can keep the others waiting for up to
     five minutes at a time.)*
 

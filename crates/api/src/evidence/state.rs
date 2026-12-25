@@ -19,6 +19,7 @@
 //! cheap filesystem checks - but the shape stays uniform across panels).
 
 use super::env;
+use genaryx_connectors::slots::Slots;
 use genaryx_connectors::{QryxClient, TokenfuseClient};
 use std::path::PathBuf;
 use tokio::sync::Mutex;
@@ -30,6 +31,22 @@ pub struct QryxSource {
     pub client: QryxClient,
     pub qryx_bin: PathBuf,
     pub default_target: PathBuf,
+}
+
+/// How many qryx runs the evidence packs have to themselves, so that scans in
+/// the panel cannot leave a pack without its crypto source.
+pub const MAX_CONCURRENT_EVIDENCE_QRYX: usize = 2;
+
+impl QryxSource {
+    #[must_use]
+    pub fn new(qryx_bin: PathBuf, default_target: PathBuf) -> Self {
+        Self {
+            client: QryxClient::new(qryx_bin.clone())
+                .with_slots(Slots::new(MAX_CONCURRENT_EVIDENCE_QRYX)),
+            qryx_bin,
+            default_target,
+        }
+    }
 }
 
 /// A resolved idryx source. No client object: `IdryxClient::agent_bom` is a
@@ -93,11 +110,7 @@ impl EvidenceState {
 /// layer: an unresolved source is simply `None` inside `EvidenceEnv`, not an
 /// error - see this module's doc comment).
 pub async fn bootstrap() -> EvidenceInner {
-    let qryx = env::discover_qryx().map(|r| QryxSource {
-        client: QryxClient::new(r.qryx_bin.clone()),
-        qryx_bin: r.qryx_bin,
-        default_target: r.default_target,
-    });
+    let qryx = env::discover_qryx().map(|r| QryxSource::new(r.qryx_bin, r.default_target));
     let idryx = env::discover_idryx().map(|r| IdryxSource {
         idryx_bin: r.idryx_bin,
         loads: r.loads,
@@ -117,6 +130,21 @@ pub async fn bootstrap() -> EvidenceInner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pack_counts_its_qryx_runs_apart_from_the_scans() {
+        let source = QryxSource::new("/x/qryx".into(), "/src".into());
+        let scans = QryxClient::new("/x/qryx");
+        let _scan = scans.slots().try_acquire().expect("a slot");
+        assert_eq!(source.client.slots().in_use(), 0);
+        assert_eq!(source.client.slots().limit(), MAX_CONCURRENT_EVIDENCE_QRYX);
+        let _pack = source.clone().client.slots().try_acquire().expect("a slot");
+        assert_eq!(
+            source.client.slots().in_use(),
+            1,
+            "every pack counts in one set"
+        );
+    }
 
     #[test]
     fn pending_starts_in_the_bootstrapping_state() {

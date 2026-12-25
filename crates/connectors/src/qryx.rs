@@ -53,7 +53,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::bounded::{self, Ended};
-use crate::slots::Slots;
+use crate::slots::{Slot, Slots};
 
 // ---- error -----------------------------------------------------------------
 
@@ -279,11 +279,11 @@ pub struct QryxClient {
 /// target is the operator's text, so it can also be a tree that never ends.
 pub const QRYX_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// How many qryx processes the console runs at once, over every client: the
-/// Crypto panel, the evidence pack and the copilot. One Scan starts two.
+/// How many qryx processes the console runs at once for the Crypto panel and
+/// the copilot together. One Scan starts two. The evidence pack counts apart.
 pub const MAX_CONCURRENT_QRYX: usize = 6;
 
-/// The one set every client counts in.
+/// The set a client counts in unless it is given another.
 static QRYX_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(MAX_CONCURRENT_QRYX));
 
 impl QryxClient {
@@ -294,6 +294,11 @@ impl QryxClient {
             timeout: QRYX_TIMEOUT,
             slots: QRYX_SLOTS.clone(),
         }
+    }
+
+    /// The set this client counts its runs in.
+    pub fn slots(&self) -> &Slots {
+        &self.slots
     }
 
     /// The same client counting its runs in a set of its own.
@@ -312,14 +317,14 @@ impl QryxClient {
     /// run that did not start or did not end by itself is an error here; interpreting the exit code is each
     /// method's job (read methods treat nonzero as [`QryxError::Cli`];
     /// [`Self::verify_evidence`] reads it as a verdict).
-    fn run_raw(&self, args: &[&str]) -> Result<std::process::Output, QryxError> {
-        let _slot = self
+    fn run_raw(&self, args: &[&str]) -> Result<(std::process::Output, Slot), QryxError> {
+        let slot = self
             .slots
             .try_acquire()
             .map_err(|busy| QryxError::Busy { limit: busy.limit })?;
         let mut cmd = std::process::Command::new(&self.bin);
-        match bounded::run(cmd.args(args), self.timeout) {
-            Ok(Ended::Finished(output)) => Ok(output),
+        match bounded::run(cmd.args(args), self.timeout, slot) {
+            Ok(Ended::Finished(output, slot)) => Ok((output, slot)),
             Ok(Ended::Late) => Err(QryxError::Timeout {
                 limit: self.timeout,
             }),
@@ -336,7 +341,9 @@ impl QryxClient {
     /// Run a read subcommand and parse its `--format <json>` stdout as `T`. A
     /// nonzero exit (no gate flags are passed) is a genuine error.
     fn run_json<T: serde::de::DeserializeOwned>(&self, args: &[&str]) -> Result<T, QryxError> {
-        Ok(serde_json::from_slice(&self.run_bytes(args)?)?)
+        // The slot is held while the answer is read, too.
+        let (bytes, _slot) = self.run_bytes(args)?;
+        Ok(serde_json::from_slice(&bytes)?)
     }
 
     /// Run a read subcommand and return its raw stdout bytes VERBATIM (a nonzero
@@ -345,15 +352,15 @@ impl QryxClient {
     /// the exact bytes its embedded digest/signature was computed over -
     /// re-serializing a parsed DTO would change the byte stream and break
     /// `qryx verify-evidence`.
-    fn run_bytes(&self, args: &[&str]) -> Result<Vec<u8>, QryxError> {
-        let out = self.run_raw(args)?;
+    fn run_bytes(&self, args: &[&str]) -> Result<(Vec<u8>, Slot), QryxError> {
+        let (out, slot) = self.run_raw(args)?;
         if !out.status.success() {
             return Err(QryxError::Cli {
                 code: out.status.code().unwrap_or(-1),
                 stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
             });
         }
-        Ok(out.stdout)
+        Ok((out.stdout, slot))
     }
 
     /// `qryx scan --format ncsc <path>` -> the [`NcscReport`] PQC timeline.
@@ -374,7 +381,7 @@ impl QryxClient {
     /// Evidence Center to capture verbatim.
     pub fn scan_cbom_raw(&self, path: &Path) -> Result<Vec<u8>, QryxError> {
         let p = path.to_string_lossy();
-        self.run_bytes(&["scan", "--format", "cbom", "--", &p])
+        Ok(self.run_bytes(&["scan", "--format", "cbom", "--", &p])?.0)
     }
 
     /// `qryx scan --format evidence [--sign-key <pem>] <path>` -> the CNSA
@@ -397,7 +404,7 @@ impl QryxClient {
             }
             None => vec!["scan", "--format", "evidence", "--", &p],
         };
-        self.run_bytes(&args)
+        Ok(self.run_bytes(&args)?.0)
     }
 
     /// `qryx scan --format evidence [--sign-key <pem>] <path>` -> the
@@ -449,7 +456,7 @@ impl QryxClient {
             args.extend(["--signer", s]);
         }
         args.extend(["--", &f]);
-        let out = self.run_raw(&args)?;
+        let (out, _slot) = self.run_raw(&args)?;
         let signer_unchecked = signer.is_none() && matches!(out.status.code(), Some(0 | 4));
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);

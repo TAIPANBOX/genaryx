@@ -12,6 +12,8 @@ Feature: A Qryx run has an end
 
   # @test:a_qryx_run_past_the_number_allowed_is_refused_and_starts_nothing
   # @test:every_qryx_client_has_the_limit_and_counts_in_one_set
+  # @test:a_process_that_outlives_its_stop_keeps_its_place
+  # @test:a_pack_counts_its_qryx_runs_apart_from_the_scans
   Scenario: Too many runs at once
     Given as many Qryx runs as the console allows
     When one more is asked for
