@@ -44,10 +44,17 @@ struct CapturedRequest {
 /// Read one HTTP/1.1 request off `stream` (request line, headers up to the
 /// blank line, then exactly `Content-Length` body bytes - every request this
 /// module ever sends is a short `POST` with a JSON body, so nothing more is
-/// needed) and answer it with `status`/`body`.
-fn serve_one(stream: TcpStream, status: u16, body: &Value) -> CapturedRequest {
+/// needed), record it in `captured` BEFORE answering (so a test that reads it
+/// right after the client returns never races the stub), then answer with
+/// `status`/`body`.
+fn serve_one(
+    stream: TcpStream,
+    status: u16,
+    body: &Value,
+    captured: &Mutex<Option<CapturedRequest>>,
+) {
     let body_bytes = serde_json::to_vec(body).expect("serialize canned response");
-    serve_one_raw(stream, status, "application/json", &body_bytes)
+    serve_one_raw(stream, status, "application/json", &body_bytes, captured);
 }
 
 /// Like [`serve_one`], answering with raw bytes and a chosen `Content-Type`
@@ -59,7 +66,8 @@ fn serve_one_raw(
     status: u16,
     content_type: &str,
     body_bytes: &[u8],
-) -> CapturedRequest {
+    captured: &Mutex<Option<CapturedRequest>>,
+) {
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
     let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
 
@@ -100,6 +108,12 @@ fn serve_one_raw(
     } else {
         serde_json::from_slice(&raw_body).unwrap_or(Value::Null)
     };
+    *captured.lock().expect("captured lock") = Some(CapturedRequest {
+        method,
+        path,
+        authorization,
+        body: parsed_body,
+    });
 
     let reason = match status {
         200 => "OK",
@@ -118,18 +132,11 @@ fn serve_one_raw(
     .expect("write response head");
     out.write_all(body_bytes).expect("write response body");
     out.flush().ok();
-
-    CapturedRequest {
-        method,
-        path,
-        authorization,
-        body: parsed_body,
-    }
 }
 
 /// Spawn a stub bound to `127.0.0.1:0` that answers exactly one connection
 /// with `status`/`body`, and hand back its base URL plus a slot the
-/// captured request lands in once the exchange completes.
+/// captured request lands in before the answer is sent.
 fn spawn_stub(status: u16, body: Value) -> (String, Arc<Mutex<Option<CapturedRequest>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub listener");
     let addr = listener.local_addr().expect("stub local addr");
@@ -137,8 +144,7 @@ fn spawn_stub(status: u16, body: Value) -> (String, Arc<Mutex<Option<CapturedReq
     let captured_thread = Arc::clone(&captured);
     std::thread::spawn(move || {
         if let Ok((stream, _)) = listener.accept() {
-            let req = serve_one(stream, status, &body);
-            *captured_thread.lock().expect("captured lock") = Some(req);
+            serve_one(stream, status, &body, &captured_thread);
         }
     });
     (format!("http://{addr}"), captured)
@@ -158,8 +164,7 @@ fn spawn_stub_raw(
     let captured_thread = Arc::clone(&captured);
     std::thread::spawn(move || {
         if let Ok((stream, _)) = listener.accept() {
-            let req = serve_one_raw(stream, status, content_type, &body_bytes);
-            *captured_thread.lock().expect("captured lock") = Some(req);
+            serve_one_raw(stream, status, content_type, &body_bytes, &captured_thread);
         }
     });
     (format!("http://{addr}"), captured)
@@ -180,10 +185,11 @@ fn spawn_must_not_be_called() -> (String, Arc<AtomicUsize>) {
             hits_thread.fetch_add(1, Ordering::SeqCst);
             // Answer something so a caller that DID connect (a bug) does not
             // hang waiting for a response and blow the test timeout.
-            let _ = serve_one(
+            serve_one(
                 stream,
                 500,
                 &json!({"error":"should never have been called"}),
+                &Mutex::new(None),
             );
         }
     });
