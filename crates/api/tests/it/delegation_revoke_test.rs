@@ -185,10 +185,11 @@ fn spawn_must_not_be_called() -> (String, Arc<AtomicUsize>) {
             hits_thread.fetch_add(1, Ordering::SeqCst);
             // Answer something so a caller that DID connect (a bug) does not
             // hang waiting for a response and blow the test timeout.
-            let _ = serve_one(
+            serve_one(
                 stream,
                 500,
                 &json!({"error":"should never have been called"}),
+                &Mutex::new(None),
             );
         }
     });
