@@ -24,9 +24,10 @@ use std::time::Duration;
 /// how a client happened to case it.
 type CapturedHeaders = HashMap<String, String>;
 
-/// Read one HTTP/1.1 request off `stream` and answer it with a fixed 200 and
-/// `body`, handing back every header the request carried.
-fn serve_one(stream: TcpStream, body: &'static str) -> CapturedHeaders {
+/// Read one HTTP/1.1 request off `stream`, record every header it carried in
+/// `captured` BEFORE answering (so a test that reads them right after the
+/// client returns never races the stub), then answer a fixed 200 and `body`.
+fn serve_one(stream: TcpStream, body: &'static str, captured: &Mutex<Option<CapturedHeaders>>) {
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
     let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
 
@@ -59,6 +60,8 @@ fn serve_one(stream: TcpStream, body: &'static str) -> CapturedHeaders {
         reader.read_exact(&mut raw_body).expect("read body");
     }
 
+    *captured.lock().expect("lock captured slot") = Some(headers);
+
     let body_bytes = body.as_bytes();
     let mut out = reader.into_inner();
     write!(
@@ -69,13 +72,11 @@ fn serve_one(stream: TcpStream, body: &'static str) -> CapturedHeaders {
     .expect("write response head");
     out.write_all(body_bytes).expect("write response body");
     out.flush().ok();
-
-    headers
 }
 
 /// Spawn a stub bound to `127.0.0.1:0` that answers exactly one connection
 /// with a fixed 200/`body`, and hand back its base URL plus a slot the
-/// captured headers land in once the exchange completes.
+/// captured headers land in before the answer is sent.
 fn spawn_stub(body: &'static str) -> (String, Arc<Mutex<Option<CapturedHeaders>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub listener");
     let addr = listener.local_addr().expect("stub local addr");
@@ -83,8 +84,7 @@ fn spawn_stub(body: &'static str) -> (String, Arc<Mutex<Option<CapturedHeaders>>
     let captured_thread = Arc::clone(&captured);
     std::thread::spawn(move || {
         if let Ok((stream, _)) = listener.accept() {
-            let headers = serve_one(stream, body);
-            *captured_thread.lock().expect("lock captured slot") = Some(headers);
+            serve_one(stream, body, &captured_thread);
         }
     });
     (format!("http://{addr}"), captured)

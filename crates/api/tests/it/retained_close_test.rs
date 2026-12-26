@@ -48,7 +48,9 @@ struct Captured {
     body: Value,
 }
 
-fn serve_one(stream: TcpStream, status: u16, body: &[u8]) -> Captured {
+/// Records the request in `captured` BEFORE answering, so a test that reads it
+/// right after the client returns never races the stub.
+fn serve_one(stream: TcpStream, status: u16, body: &[u8], captured: &Mutex<Vec<Captured>>) {
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
     let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
     let mut request_line = String::new();
@@ -83,6 +85,13 @@ fn serve_one(stream: TcpStream, status: u16, body: &[u8]) -> Captured {
         reader.read_exact(&mut raw).expect("body");
     }
     let parsed = serde_json::from_slice(&raw).unwrap_or(Value::Null);
+    captured.lock().unwrap().push(Captured {
+        method,
+        path,
+        authorization,
+        closure_token,
+        body: parsed,
+    });
 
     let mut out = reader.into_inner();
     write!(
@@ -93,13 +102,6 @@ fn serve_one(stream: TcpStream, status: u16, body: &[u8]) -> Captured {
     .expect("head");
     out.write_all(body).expect("body");
     out.flush().ok();
-    Captured {
-        method,
-        path,
-        authorization,
-        closure_token,
-        body: parsed,
-    }
 }
 
 /// A stub that answers every connection it receives with `status`/`body`,
@@ -123,8 +125,7 @@ fn spawn_stub_raw(status: u16, body: Vec<u8>) -> Stub {
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             n.fetch_add(1, Ordering::SeqCst);
-            let req = serve_one(stream, status, &body);
-            c.lock().unwrap().push(req);
+            serve_one(stream, status, &body, &c);
         }
     });
     Stub {
