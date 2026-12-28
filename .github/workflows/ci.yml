@@ -221,6 +221,10 @@ jobs:
       # paraphrase, never as the owner's own words or his name (invariant 21).
       - name: no tracked file quotes or names the owner
         run: ./scripts/no-owner-quotes.sh
+      # Every session reads CLAUDE.md whole before its first word, so it lists
+      # the invariants and docs/invariants holds their text (invariant 58).
+      - name: CLAUDE.md is an index of the invariants
+        run: ./scripts/invariants-are-indexed.sh
       # The release workflow runs on pull requests on purpose; this keeps every
       # job that can publish, sign or release off them (invariant 52).
       - name: the release workflow publishes only from a tag

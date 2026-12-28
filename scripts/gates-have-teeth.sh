@@ -1154,6 +1154,57 @@ run_case "one-test-binary-per-crate: no crates left to look at" fail \
 	"$(py 'import shutil; shutil.rmtree("crates")')" \
 	"measured nothing"
 
+# Invariant 58: CLAUDE.md lists the invariants, docs/invariants/ holds their text.
+# The planted citation is assembled, so this file never trips the gate it tests.
+run_case "invariants-are-indexed: a text no line of CLAUDE.md names" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'edit("CLAUDE.md", [l for l in open("CLAUDE.md") if l.startswith("- 2 ")][0], "")')" \
+	"2.md is not listed"
+
+run_case "invariants-are-indexed: a line with no text behind it" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'l = [l for l in open("CLAUDE.md") if l.startswith("- 2 ")][0]
+edit("CLAUDE.md", l, l + "- 999 A rule nobody wrote down.\n")')" \
+	"999.md does not hold it"
+
+run_case "invariants-are-indexed: one invariant listed twice" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'l = [l for l in open("CLAUDE.md") if l.startswith("- 2 ")][0]
+edit("CLAUDE.md", l, l + l)')" \
+	"lists invariant 2 twice"
+
+run_case "invariants-are-indexed: the title in the list is not the one in the file" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'l = [l for l in open("CLAUDE.md") if l.startswith("- 2 ")][0]
+edit("CLAUDE.md", l, l.replace("per-action ceremony", "ceremony per action"))')" \
+	"the title of invariant 2 differs"
+
+run_case "invariants-are-indexed: a text that opens with another number" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'edit("docs/invariants/2.md", "2. **", "3. **")')" \
+	"2.md does not open with"
+
+run_case "invariants-are-indexed: a citation of an invariant nobody wrote" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'open("README.md", "a").write("\nSee CLAUDE" + ".md invariant 999.\n")')" \
+	"which does not exist"
+
+run_case "invariants-are-indexed: CLAUDE.md over its ceiling" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'open("CLAUDE.md", "a").write("\n" + "a long rule " * 3400 + "\n")')" \
+	"over its ceiling"
+
+run_case "invariants-are-indexed: the list is gone, so nothing is measured" fail \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'edit("CLAUDE.md", "\n## Invariants\n", "\n## Rules\n")')" \
+	"measured nothing"
+
+run_case "invariants-are-indexed: a title reworded in both places" pass \
+	'./scripts/invariants-are-indexed.sh' \
+	"$(py 'l = [l for l in open("CLAUDE.md") if l.startswith("- 2 ")][0]
+edit("CLAUDE.md", l, l.replace("per-action ceremony", "ceremony per action"))
+edit("docs/invariants/2.md", "per-action ceremony", "ceremony per action")')"
+
 # Invariant 45. Under pipefail a pipe into grep -q fails when the writer is still writing, so a healthy tree
 # goes red at random on a loaded machine. The first cases plant the construct; the middle ones are what
 # must not be flagged; the last ones break the gate itself, because a reader that has stopped matching
