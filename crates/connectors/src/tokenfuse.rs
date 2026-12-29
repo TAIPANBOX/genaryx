@@ -61,6 +61,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::bounded::{self, RunError, Stopped};
+use crate::run_cost::{RunCost, RunCostError};
 use crate::slots::{Slot, Slots};
 
 /// How long one `tokenfuse` run may take.
@@ -255,6 +256,12 @@ impl TokenfuseClient {
         self
     }
 
+    /// The same client with its own places for `run-cost`.
+    #[must_use]
+    pub fn with_run_cost_slots(self, _slots: Slots) -> Self {
+        self
+    }
+
     /// `tokenfuse focus-export --traces <traces_dir> --out <tmp.csv> [--from
     /// <rfc3339>] [--to <rfc3339>]` -> the FOCUS 1.2 CSV bytes. Writes to a
     /// private temp file, reads it back, and removes it, so the caller receives
@@ -317,6 +324,16 @@ impl TokenfuseClient {
         });
         let _ = std::fs::remove_file(&out_path);
         bytes
+    }
+
+    /// What `run_id` cost, from `tokenfuse run-cost` over `traces_dir`.
+    pub fn run_cost(
+        &self,
+        _traces_dir: &Path,
+        _run_id: &str,
+        _price_book: Option<&Path>,
+    ) -> Result<RunCost, RunCostError> {
+        Err(RunCostError::Unreadable("scaffold"))
     }
 
     /// `tokenfuse savings` (env `TOKENFUSE_DATA_DIR=<traces_dir>`, no CLI

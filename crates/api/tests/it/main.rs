@@ -38,6 +38,7 @@ mod keys_witness_test;
 mod memory_commands_test;
 mod money_commands_test;
 mod money_gateways_test;
+mod money_run_cost_test;
 mod money_runs_budgets_test;
 mod money_runs_status_test;
 mod money_units_test;

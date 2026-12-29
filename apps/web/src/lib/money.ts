@@ -9,6 +9,7 @@ import type {
   Overview,
   Owner,
   Run,
+  RunCostReply,
   Gateways,
   Savings,
   UnitCaps,
@@ -81,6 +82,11 @@ export async function fetchMoneyStatus(): Promise<MoneyStatus> {
 
 export const fetchOverview = (): Promise<Overview> => call<Overview>("money_overview");
 export const fetchRuns = (): Promise<Run[]> => call<Run[]>("money_runs");
+
+/** What one run cost by component, from the gateway's call trace. A run with no
+ * figures is a `state` of the answer, not an error. */
+export const fetchRunCost = (runId: string): Promise<RunCostReply> =>
+  call<RunCostReply>("money_run_cost", { run_id: runId });
 
 /** One agent's spend over a period. */
 export interface AgentWindowSpend {

@@ -98,6 +98,7 @@ mod idryx;
 mod mcp_stdio;
 mod mockryx;
 mod qryx;
+pub mod run_cost;
 pub mod slots;
 mod sse_decoder;
 mod ssh;
@@ -146,6 +147,9 @@ pub use qryx::{
 };
 pub use sse_decoder::{SseDecoder, SseEvent};
 pub use ssh::{SshClient, SshError, SshTarget};
+pub use run_cost::{
+    CostComponent, RunCost, RunCostError, RunCostStep, ToolResultsEstimate, parse_run_cost,
+};
 pub use tokenfuse::{
     CostBreakdownRow, CostPerActionReport, TokenfuseClient, TokenfuseError, TokenfuseSavings,
 };

@@ -2117,6 +2117,7 @@ mod tests {
             "money_ack_incident",
             "money_close_retained",
             "money_kill_run",
+            "money_run_cost",
             "agent_block",
             "unit_block",
             "user_block",
@@ -2181,6 +2182,14 @@ mod tests {
             assert_eq!(a.status, StatusCode::BAD_REQUEST, "{name}: {}", a.body);
             assert_eq!(a.body["error"], "bad arguments", "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_run_cost_read_is_a_200_that_names_its_state() {
+        let ctx = pending_ctx();
+        let a = run(&ctx, "money_run_cost", json!({ "run_id": "run-1" })).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        assert!(a.body["state"].is_string(), "{}", a.body);
     }
 
     #[tokio::test]
