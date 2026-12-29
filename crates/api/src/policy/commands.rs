@@ -886,8 +886,8 @@ pub async fn policy_cancel_grant(
     use crate::policy::approver::{ApproverKey, Refusal};
     let client = ready_client(&state).await?;
     let operator = crate::console_actor::operator_or(&client.operator);
-    let confirmed = crate::console_actor::current_signature()
-        .is_some_and(|sig| sig.alg == "webauthn-es256");
+    let confirmed =
+        crate::console_actor::current_signature().is_some_and(|sig| sig.alg == "webauthn-es256");
     let refusal = match approver {
         ApproverKey::NotConfigured => None,
         ApproverKey::Failed(reason) => Some(Refusal::KeyUnusable(reason.clone())),

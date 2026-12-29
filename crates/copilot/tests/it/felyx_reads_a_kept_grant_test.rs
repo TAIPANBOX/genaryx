@@ -48,7 +48,7 @@ async fn felyx_reads_only_the_known_fields_of_a_kept_grant() {
         "grant": {"delivery": "retry", "state": "waiting", "token": RAW},
     }]);
     let wardryx =
-        WardryxClient::new(&spawn_stub(list.to_string()), "test-token").expect("wardryx client");
+        WardryxClient::new(spawn_stub(list.to_string()), "test-token").expect("wardryx client");
     let registry = ToolRegistry::new(Clients {
         wardryx: Some(wardryx),
         ..Default::default()
