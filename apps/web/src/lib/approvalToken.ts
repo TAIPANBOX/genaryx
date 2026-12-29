@@ -13,7 +13,7 @@
  * the field, and those modules may not reach any of those places.
  */
 
-import type { DecideOutcome, DecodedToken } from "../policyTypes";
+import type { DecideOutcome, DecodedToken, Grant } from "../policyTypes";
 
 /** The header the enforcement point reads a granted token from on a retry. */
 export const APPROVAL_TOKEN_HEADER = "x-fuse-approval-token";
@@ -27,6 +27,8 @@ export interface GrantedToken {
    * read. The raw token is shown either way: it is what the agent needs, and a
    * console that cannot read it is no reason to lose it. */
   claims: DecodedToken | null;
+  /** What the grant's answer said of a grant wardryx kept, when it kept one. */
+  grant?: Grant | null;
 }
 
 /** The token a decision's answer carries, or `null` when it carries none: a

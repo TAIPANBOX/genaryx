@@ -27,7 +27,7 @@ import {
   NOT_RECORDED,
   visibleText,
 } from "../lib/policyExport";
-import type { Approval, ApprovalPreview, Decision, PolicyRecord } from "../policyTypes";
+import type { Approval, ApprovalPreview, Decision, Grant, PolicyRecord } from "../policyTypes";
 import { fetchApprovalPreview } from "../lib/policy";
 import { ArgumentPreview } from "./ArgumentPreview";
 import { ConfirmButton } from "./ConfirmButton";
@@ -280,6 +280,7 @@ export function GrantedTokenList({
   tokens,
   onDismiss,
 }: {
+  grants?: ReadonlyMap<string, Grant | null>;
   tokens: readonly GrantedToken[];
   onDismiss: (approvalId: string) => void;
 }) {

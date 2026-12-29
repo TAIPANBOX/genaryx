@@ -812,6 +812,13 @@ pub async fn policy_decide_approval(
     }
 }
 
+pub async fn policy_cancel_grant(
+    _id: String,
+    _state: &PolicyState,
+) -> Result<serde_json::Value, PolicyError> {
+    Err(PolicyError::NoEnvironment)
+}
+
 /// What the journal says of a standing grant, and only that: the agent, the
 /// tool and the hold it was asked on. `decision` is `allow` for an attempt that
 /// reached wardryx, `refused` for one stopped here, as a decision's record is.

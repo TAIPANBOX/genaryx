@@ -67,6 +67,23 @@ export interface Approval {
   preview?: HeldPreview | null;
   /** A matched policy says a grant needs a person who saw the arguments. */
   require_preview?: boolean;
+  /** What became of a kept grant; absent or `null` when none was kept or the
+   * wardryx is older. */
+  grant?: Grant | null;
+}
+
+/** Mirrors `policy::commands::GrantDto`: what wardryx says of a grant it kept
+ * for the agent's repeat of the call. There is no token in it. Each field is
+ * `null` when wardryx did not say it in a readable shape. */
+export interface Grant {
+  /** `retry` when the repeat of the call applies the grant. */
+  delivery: string | null;
+  /** `waiting`, `redeemed`, `cancelled` or `expired`, or a value this console
+   * does not know. */
+  state: string | null;
+  expires_at: string | null;
+  settled_at: string | null;
+  settled_by: string | null;
 }
 
 /** Mirrors `policy::commands::HeldPreviewDto`. */
@@ -176,6 +193,8 @@ export interface DecideOutcome {
   /** The raw token, on a grant only. A live credential and the one copy of it:
    * `lib/approvalToken.ts` says where it may go. */
   approval_token: string | null;
+  /** Set on a grant wardryx kept for the agent's repeat of the call. */
+  grant?: Grant | null;
   bus_recorded: boolean;
   bus_error: string | null;
 }

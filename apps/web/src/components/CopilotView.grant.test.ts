@@ -56,6 +56,8 @@ const calls = vi.hoisted(() => ({
   ask: [] as unknown[][],
   logged: [] as unknown[][],
   decide: [] as unknown[][],
+  /** Set by a test whose wardryx keeps the grant for the agent's repeat. */
+  retry: null as null | { state: string },
 }));
 
 vi.mock("../lib/copilot", async (original) => ({
@@ -75,9 +77,15 @@ vi.mock("../lib/policy", async (original) => ({
   ...(await original<typeof import("../lib/policy")>()),
   decideApproval: async (...args: unknown[]) => {
     calls.decide.push(args);
-    return OUTCOME;
+    return calls.retry === null ? OUTCOME : { ...OUTCOME, grant: keptGrant("waiting") };
   },
+  fetchApprovals: async () =>
+    calls.retry === null ? [] : [{ approval_id: "ap_1", pending: false, grant: keptGrant(calls.retry.state) }],
 }));
+
+function keptGrant(state: string) {
+  return { delivery: "retry", state, expires_at: "2100-01-01T00:00:00Z", settled_at: null, settled_by: null };
+}
 
 let root: Root;
 let host: HTMLDivElement;
@@ -132,6 +140,7 @@ beforeEach(async () => {
   calls.ask.length = 0;
   calls.logged.length = 0;
   calls.decide.length = 0;
+  calls.retry = null;
   const { CopilotView } = await import("./CopilotView");
   const { PopoverProvider } = await import("../lib/popover");
   host = document.createElement("div");
@@ -202,5 +211,17 @@ describe("a grant from a Felyx card", () => {
     });
     expect(document.documentElement.innerHTML).not.toContain(RAW);
     root = createRoot(host);
+  });
+
+  it("a_felyx_grant_the_repeat_applies_shows_no_token_and_follows_the_list", async () => {
+    calls.retry = { state: "redeemed" };
+    await ask("what is waiting for me?");
+    await press("Approve");
+    await press("Confirm approve");
+    await until("the state from the list", () =>
+      document.querySelector('[data-testid="grant-state"]')?.textContent?.includes("Redeemed:") ? true : null,
+    );
+    expect(document.documentElement.outerHTML).not.toContain(RAW);
+    expect(document.querySelector('[data-testid="granted-token-notice"]')).toBeNull();
   });
 });

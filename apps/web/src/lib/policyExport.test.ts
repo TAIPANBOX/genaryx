@@ -337,3 +337,30 @@ describe("the policy inventory says what it is not", () => {
     expect(csv.trim().split("\n").filter((l) => !l.startsWith("#"))).toHaveLength(2);
   });
 });
+
+describe("the trail of a grant wardryx kept for the repeat", () => {
+  it("the_approval_trail_carries_what_became_of_a_kept_grant", () => {
+    const kept: Approval = {
+      ...DECIDED,
+      grant: {
+        delivery: "retry",
+        state: "cancelled",
+        expires_at: "2026-08-26T08:52:00Z",
+        settled_at: "2026-08-26T08:45:00Z",
+        settled_by: "key:ab12",
+      },
+    };
+    const [row, without] = approvalsExportRows([kept, HOLD]);
+    expect(row).toMatchObject({
+      grant_delivery: "retry",
+      grant_state: "cancelled",
+      grant_expires_at: "2026-08-26T08:52:00Z",
+      grant_settled_at: "2026-08-26T08:45:00Z",
+      grant_settled_by: "key:ab12",
+    });
+    expect(without).toMatchObject({ grant_delivery: null, grant_state: null, grant_expires_at: null });
+    expect(toCsv(APPROVALS_EXPORT_COLUMNS, [row], approvalsExportMeta({ total: 1, pending: 0, environment: "t", takenAt: "t" }))).toContain(
+      "grant_state",
+    );
+  });
+});
