@@ -419,6 +419,36 @@ impl WardryxClient {
         .await
     }
 
+    /// `POST /v1/approvals/{id}/cancel-grant` (admin, wardryx invariant 59):
+    /// end a kept grant nobody has used and spend its token. wardryx answers
+    /// 409 when there is no waiting grant and when it was already used, so that
+    /// status keeps wardryx's own words here and is not read as "already
+    /// decided", which is what 409 means on the decide route.
+    pub async fn cancel_grant(&self, id: &str) -> Result<CancelGrantResponse, WardryxError> {
+        let approval = path_segment(id)?;
+        let resp = self
+            .http
+            .post(format!(
+                "{}/v1/approvals/{approval}/cancel-grant",
+                self.base_url
+            ))
+            .bearer_auth(&self.bearer_token)
+            .send()
+            .await?;
+        let status = resp.status();
+        if status == reqwest::StatusCode::CONFLICT {
+            let bytes = resp.bytes().await?;
+            let body = serde_json::from_slice::<ErrorEnvelope>(&bytes)
+                .map(|e| e.error)
+                .unwrap_or_default();
+            return Err(WardryxError::Api {
+                status: status.as_u16(),
+                body,
+            });
+        }
+        parse_response(resp).await
+    }
+
     /// `GET /v1/policies` (admin) - every stored policy, a bare JSON array
     /// ordered by id (`handleListPolicies`, `api.go:464-475`). Only
     /// store-persisted policies are listed here; a file-loaded base policy
@@ -654,6 +684,9 @@ mod approver_statement_tests {
 /// (`approval.go:310-331`), which only ever calls `MintApprovalToken` from
 /// the grant branch.
 ///
+/// `grant` is there on a grant wardryx kept for the agent's repeat of the call
+/// (wardryx invariant 59), read through [`ApprovalDecideResponse::grant`].
+///
 /// `approval_token` is a live credential that wardryx hands over once, so this
 /// type has its own `Debug`: a `{:?}` of a response or of a `Result` around one
 /// names whether a token came back and never what it says.
@@ -663,6 +696,60 @@ pub struct ApprovalDecideResponse {
     pub decision: String,
     #[serde(default)]
     pub approval_token: Option<String>,
+    #[serde(default)]
+    pub grant: Option<serde_json::Value>,
+}
+
+impl ApprovalDecideResponse {
+    /// What wardryx said of the grant it kept, `None` when it kept none or is
+    /// older than kept grants.
+    pub fn grant(&self) -> Option<KeptGrant> {
+        KeptGrant::read(self.grant.as_ref())
+    }
+}
+
+/// What wardryx says of a grant it kept for the repeat of its call: `grantDTO`
+/// of wardryx's `internal/api/grants.go`. It has no token field on purpose.
+///
+/// Each field is `None` when wardryx did not say it as a string, so a shape
+/// this build does not know never costs the answer or the list around it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptGrant {
+    /// `retry`: the agent's repeat of the call applies the grant.
+    pub delivery: Option<String>,
+    /// `waiting`, `redeemed`, `cancelled` or `expired`.
+    pub state: Option<String>,
+    pub expires_at: Option<String>,
+    pub settled_at: Option<String>,
+    pub settled_by: Option<String>,
+}
+
+impl KeptGrant {
+    fn read(value: Option<&serde_json::Value>) -> Option<Self> {
+        let grant = value.filter(|v| v.is_object())?;
+        let text = |key: &str| -> Option<String> { Some(grant.get(key)?.as_str()?.to_string()) };
+        Some(Self {
+            delivery: text("delivery"),
+            state: text("state"),
+            expires_at: text("expires_at"),
+            settled_at: text("settled_at"),
+            settled_by: text("settled_by"),
+        })
+    }
+}
+
+/// `POST /v1/approvals/{id}/cancel-grant`'s answer.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CancelGrantResponse {
+    pub approval_id: String,
+    #[serde(default)]
+    grant: Option<serde_json::Value>,
+}
+
+impl CancelGrantResponse {
+    pub fn grant(&self) -> Option<KeptGrant> {
+        KeptGrant::read(self.grant.as_ref())
+    }
 }
 
 impl std::fmt::Debug for ApprovalDecideResponse {
@@ -674,6 +761,7 @@ impl std::fmt::Debug for ApprovalDecideResponse {
                 "approval_token",
                 &self.approval_token.as_ref().map(|_| "<redacted>"),
             )
+            .field("grant", &self.grant())
             .finish()
     }
 }
@@ -714,9 +802,19 @@ pub struct Approval {
     pub pending: bool,
     #[serde(default)]
     pub context: Option<serde_json::Map<String, serde_json::Value>>,
+    /// What became of a grant wardryx kept for the repeat of its call, read
+    /// through [`Approval::grant`].
+    #[serde(default)]
+    pub grant: Option<serde_json::Value>,
 }
 
 impl Approval {
+    /// The kept grant of this approval, `None` when none was kept, its row has
+    /// been purged, or wardryx is older than kept grants.
+    pub fn grant(&self) -> Option<KeptGrant> {
+        KeptGrant::read(self.grant.as_ref())
+    }
+
     fn context_get(&self, key: &str) -> Option<&serde_json::Value> {
         self.context.as_ref()?.get(key)
     }
@@ -1415,6 +1513,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "grant".to_string(),
             approval_token: Some("payload-segment.signature-segment".to_string()),
+            grant: None,
         };
         let printed = format!("{response:?}");
         assert!(!printed.contains("payload-segment"), "{printed}");

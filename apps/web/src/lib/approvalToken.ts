@@ -35,7 +35,9 @@ export interface GrantedToken {
  * denial, or a grant wardryx answered with no token. */
 export function grantedTokenFrom(approvalId: string, outcome: DecideOutcome): GrantedToken | null {
   const raw = outcome.approval_token;
-  return raw ? { approvalId, raw, claims: outcome.token } : null;
+  if (!raw) return null;
+  const granted: GrantedToken = { approvalId, raw, claims: outcome.token };
+  return outcome.grant ? { ...granted, grant: outcome.grant } : granted;
 }
 
 /** Add a grant to the ones on screen, newest first. A list and not a slot: each
@@ -83,6 +85,11 @@ export function tokenPlainLine(claims: DecodedToken | null): string {
   }
   return "This token allows one call and cannot be shown again. The hold named no single call, so it is bound to this agent, run and tool set under the ceiling above, not to one call.";
 }
+
+/** Said beside a token a person asked for on a grant wardryx also kept: the two
+ * are one use, not two. */
+export const ONE_USE_EITHER_WAY =
+  "Both ways open the same single use: whichever comes first, the agent's repeat or this token, spends it.";
 
 /** The one exception to "one call", which this console cannot see from here. */
 export const SINGLE_USE_EXCEPTION =

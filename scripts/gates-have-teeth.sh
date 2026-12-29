@@ -1466,6 +1466,30 @@ run_case "invariant 48: a statement naming what was shown goes out as version 1"
 
 token_tests='cargo test -q -p genaryx-api --test it approval_token_test'
 
+# A grant wardryx keeps for the agent's repeat: the console has to pass on what
+# wardryx said of it, record taking it back, and not read one refusal as another.
+grant_tests='cargo test -q -p genaryx-api --test it grant_delivery_test'
+
+run_case "invariant 46: a kept grant is dropped from the decision's answer" fail \
+	"$grant_tests" \
+	"$(py 'edit("crates/api/src/policy/commands.rs", "            grant: resp.grant().map(GrantDto::from),\n            bus_recorded,\n            bus_error,\n        }),", "            grant: None,\n            bus_recorded,\n            bus_error,\n        }),")')" \
+	"a_grant_answers_with_what_wardryx_said_of_the_kept_grant"
+
+run_case "invariant 46: a kept grant is missing from the queue" fail \
+	"$grant_tests" \
+	"$(py 'edit("crates/api/src/policy/commands.rs", "            grant: a.grant().map(GrantDto::from),", "            grant: None,")')" \
+	"the_queue_carries_every_grant_state_and_never_a_token"
+
+run_case "invariant 46: a kept grant's cancellation is not journaled" fail \
+	"$grant_tests" \
+	"$(py 'edit("crates/api/src/policy/commands.rs", "        action: \"console.cancel_grant\".to_string(),", "        action: \"console.other\".to_string(),")')" \
+	"cancelling_a_grant_asks_wardryx_to_cancel_it_and_journals_it"
+
+run_case "invariant 46: a kept grant's refused cancellation reads as already decided" fail \
+	"$grant_tests" \
+	"$(py 'edit("crates/connectors/src/wardryx.rs", "        if status == reqwest::StatusCode::CONFLICT {", "        if false {")')" \
+	"a_refused_cancel_says_why_in_wardryxs_words_and_is_journaled"
+
 run_case "invariant 46: a grant answers with no raw token" fail \
 	"$token_tests" \
 	"$(py 'edit("crates/api/src/policy/commands.rs", "            approval_token: raw_token_of(decision, &resp),", "            approval_token: None,")')" \

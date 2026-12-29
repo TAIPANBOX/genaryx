@@ -199,6 +199,18 @@ export interface DecideOutcome {
   bus_error: string | null;
 }
 
+/** Mirrors `policy::commands::CancelGrantOutcome`. */
+export interface CancelGrantOutcome {
+  summary: string;
+  http_status: number;
+  verify_result: string;
+  sig_alg: string;
+  sig_fpr: string;
+  grant: Grant | null;
+  bus_recorded: boolean;
+  bus_error: string | null;
+}
+
 /** Mirrors `policy::commands::GrantToolOutcome`. */
 export interface GrantToolOutcome {
   summary: string;

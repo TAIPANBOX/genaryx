@@ -24,6 +24,7 @@ import type { IdentityError } from "../identityTypes";
 import type { MoneyError } from "../moneyTypes";
 import type { Decision, PolicyError } from "../policyTypes";
 import { GrantedTokenList } from "./ApprovalsInbox";
+import { deliversByRetry, useGrantStatuses } from "../lib/grant";
 import { ConfirmButton } from "./ConfirmButton";
 import { usePopover, PopoverHeader } from "../lib/popover";
 import { FelyxConnectCard, felyxConnectSupport } from "./FelyxConnectCard";
@@ -734,6 +735,9 @@ export function CopilotView({
   // it: `messages` is what this view shows as Felyx's conversation, and a token
   // has no business there (lib/approvalToken.ts).
   const [grantedTokens, setGrantedTokens] = useState<GrantedToken[]>([]);
+  // What became of a kept grant is wardryx's list to say; this view reads it
+  // only while it holds one.
+  const grants = useGrantStatuses(grantedTokens.some((g) => deliversByRetry(g.grant)));
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const nextId = useRef(0);
@@ -966,6 +970,7 @@ export function CopilotView({
         <div className="px-5 pb-2 shrink-0 flex flex-col gap-2">
           <GrantedTokenList
             tokens={grantedTokens}
+            grants={grants}
             onDismiss={(approvalId) => setGrantedTokens((list) => withoutGranted(list, approvalId))}
           />
         </div>

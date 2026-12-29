@@ -93,6 +93,14 @@ function notice(): Element | null {
   return document.querySelector('[data-testid="granted-token-notice"]');
 }
 
+/** A list of its own, for a test that walks several cases. */
+function fresh(): void {
+  act(() => {
+    root.unmount();
+  });
+  root = createRoot(host);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(NOW);
@@ -153,19 +161,22 @@ describe("a grant the agent's repeat applies", () => {
     expect(text()).not.toMatch(/expired/i);
   });
 
-  it.each([
-    ["redeemed", "Redeemed:"],
-    ["cancelled", "Cancelled:"],
-    ["expired", "Expired:"],
-  ])("a_grant_wardryx_reads_as_%s_says_so_and_offers_no_token", (state, said) => {
-    render([held(grant())]);
-    reveal();
-    render([held(grant())], new Map([["ap_1", grant({ state })]]));
-    expect(stateLine()).toContain(said);
-    expectNoToken();
-    expect(buttonNamed("Hand the token over by hand")).toBeUndefined();
-    expect(leavingIsQuestioned()).toBe(false);
-    expect(notice()).toBeNull();
+  it("a_grant_wardryx_reads_as_spent_says_so_and_offers_no_token", () => {
+    for (const [state, said] of [
+      ["redeemed", "Redeemed:"],
+      ["cancelled", "Cancelled:"],
+      ["expired", "Expired:"],
+    ]) {
+      fresh();
+      render([held(grant())]);
+      reveal();
+      render([held(grant())], new Map([["ap_1", grant({ state })]]));
+      expect(stateLine()).toContain(said);
+      expectNoToken();
+      expect(buttonNamed("Hand the token over by hand")).toBeUndefined();
+      expect(leavingIsQuestioned()).toBe(false);
+      expect(notice()).toBeNull();
+    }
   });
 
   it("a_state_this_console_does_not_know_is_shown_as_unknown_never_as_redeemed", () => {
@@ -182,18 +193,21 @@ describe("a grant the agent's repeat applies", () => {
     expectNoToken();
   });
 
-  it.each([
-    ["no grant at all, an older wardryx", null],
-    ["delivery by token", grant({ delivery: "token" })],
-    ["an unknown delivery", grant({ delivery: "carrier-pigeon" })],
-    ["an unknown state", grant({ state: "quarantined" })],
-    ["no readable expiry", grant({ expires_at: "soon" })],
-  ])("anything_but_a_readable_retry_grant_shows_the_token_as_before: %s", (_what, g) => {
-    render([held(g)]);
-    expect(tokenOnScreen()).toBe(RAW);
-    expect(leavingIsQuestioned()).toBe(true);
-    expect(notice()).not.toBeNull();
-    expect(buttonNamed("Hand the token over by hand")).toBeUndefined();
-    expect(text()).not.toContain("Both ways open");
+  it("anything_but_a_readable_retry_grant_shows_the_token_as_before", () => {
+    for (const [what, g] of [
+      ["no grant at all, an older wardryx", null],
+      ["delivery by token", grant({ delivery: "token" })],
+      ["an unknown delivery", grant({ delivery: "carrier-pigeon" })],
+      ["an unknown state", grant({ state: "quarantined" })],
+      ["no readable expiry", grant({ expires_at: "soon" })],
+    ] as const) {
+      fresh();
+      render([held(g)]);
+      expect(tokenOnScreen(), what).toBe(RAW);
+      expect(leavingIsQuestioned(), what).toBe(true);
+      expect(notice(), what).not.toBeNull();
+      expect(buttonNamed("Hand the token over by hand"), what).toBeUndefined();
+      expect(text(), what).not.toContain("Both ways open");
+    }
   });
 });

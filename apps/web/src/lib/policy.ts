@@ -3,6 +3,7 @@ import { invokeWithCeremony } from "./webauthn";
 import type {
   Approval,
   ApprovalPreview,
+  CancelGrantOutcome,
   Decision,
   DecideOutcome,
   GrantToolOutcome,
@@ -98,6 +99,11 @@ export const decideApproval = (
   seenPvd: string | null = null,
 ): Promise<DecideOutcome> =>
   callWithCeremony<DecideOutcome>("policy_decide_approval", { id, decision, seen_pvd: seenPvd });
+
+/** Take back a grant nobody has used yet (`policy_cancel_grant`), after the
+ * same per-action ceremony as a decision. Only the hold's id is sent. */
+export const cancelGrant = (id: string): Promise<CancelGrantOutcome> =>
+  callWithCeremony<CancelGrantOutcome>("policy_cancel_grant", { id });
 
 /** Open the sealed preview of one hold's arguments. The answer is kept in the
  * row's state while it is on screen and nowhere else. */

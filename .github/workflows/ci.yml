@@ -175,6 +175,11 @@ jobs:
           pnpm exec tsc --noEmit
           pnpm exec vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text-summary --coverage.reportsDirectory="$RUNNER_TEMP/web-coverage"
           pnpm build
+      # The kept grant's side of invariant 46, broken on purpose: each mutant
+      # has to fail a named test. Here and not in the teeth shards, which have
+      # no node.
+      - name: the kept grant's mutants are caught
+        run: ./scripts/grant-delivery-mutants.sh
       # Line coverage of the run above against apps/web/.coverage-floor, with
       # the total, the slack and the gap to the target in the job summary.
       - name: web coverage is not below the floor

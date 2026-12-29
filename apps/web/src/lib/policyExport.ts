@@ -133,6 +133,11 @@ export interface ApprovalExportRow {
   reason: string | null;
   target: string | null;
   arguments_truncated: boolean | null;
+  grant_delivery: string | null;
+  grant_state: string | null;
+  grant_expires_at: string | null;
+  grant_settled_at: string | null;
+  grant_settled_by: string | null;
 }
 
 export const APPROVALS_EXPORT_COLUMNS: { key: keyof ApprovalExportRow & string; header: string }[] = [
@@ -153,6 +158,11 @@ export const APPROVALS_EXPORT_COLUMNS: { key: keyof ApprovalExportRow & string; 
   { key: "reason", header: "reason" },
   { key: "target", header: "target" },
   { key: "arguments_truncated", header: "arguments_truncated" },
+  { key: "grant_delivery", header: "grant_delivery" },
+  { key: "grant_state", header: "grant_state" },
+  { key: "grant_expires_at", header: "grant_expires_at" },
+  { key: "grant_settled_at", header: "grant_settled_at" },
+  { key: "grant_settled_by", header: "grant_settled_by" },
 ];
 
 function textOrNull(value: string | null | undefined): string | null {
@@ -190,6 +200,11 @@ export function approvalsExportRows(approvals: Approval[]): ApprovalExportRow[] 
     reason: textOrNull(a.reason),
     target: textOrNull(a.tool_call?.target),
     arguments_truncated: a.tool_call?.arguments_truncated ?? null,
+    grant_delivery: textOrNull(a.grant?.delivery),
+    grant_state: textOrNull(a.grant?.state),
+    grant_expires_at: textOrNull(a.grant?.expires_at),
+    grant_settled_at: textOrNull(a.grant?.settled_at),
+    grant_settled_by: textOrNull(a.grant?.settled_by),
   }));
 }
 

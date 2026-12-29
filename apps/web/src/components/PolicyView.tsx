@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { grantedTokenFrom, withGranted, withoutGranted, type GrantedToken } from "../lib/approvalToken";
 import { cssVar } from "../lib/cssVars";
 import { downloadCsv, downloadJson, type ExportMeta } from "../lib/download";
-import { alwaysAllowTool, decideApproval, describePolicyError, fetchApprovals, fetchPolicies } from "../lib/policy";
+import { alwaysAllowTool, cancelGrant, decideApproval, describePolicyError, fetchApprovals, fetchPolicies } from "../lib/policy";
 import {
   APPROVALS_EXPORT_COLUMNS,
   approvalsExportMeta,
@@ -249,6 +249,25 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
     [refresh],
   );
 
+  // Taking a grant back, with the same contract again.
+  const handleCancelGrant = useCallback(
+    async (id: string) => {
+      try {
+        const outcome = await cancelGrant(id);
+        setNotice(
+          outcome.bus_recorded
+            ? `${outcome.summary} - signed console_command recorded, visible in the Bus tab.`
+            : `${outcome.summary} (bus journal not recorded: ${outcome.bus_error ?? "unknown reason"})`,
+        );
+        void refresh();
+      } catch (err) {
+        setError(err as PolicyError);
+        throw err;
+      }
+    },
+    [refresh],
+  );
+
   if (!ready) {
     return <PolicyEmptyState status={status} />;
   }
@@ -344,6 +363,7 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
             onAlwaysAllow={handleAlwaysAllow}
             grantedTokens={grantedTokens}
             onDismissToken={(approvalId) => setGrantedTokens((list) => withoutGranted(list, approvalId))}
+            onCancelGrant={handleCancelGrant}
             focusApprovalId={focusApprovalId}
             mutedKeys={mutedKeys}
             onToggleMuteAgent={onToggleMuteAgent}

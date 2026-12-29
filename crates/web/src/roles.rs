@@ -168,6 +168,9 @@ const COMMANDS: &[Gate] = &[
     gate("stats_counts", Role::Viewer, false),
     // Commands that grant or deny a Wardryx approval: `approver` and up.
     gate("policy_decide_approval", Role::Approver, true),
+    // Taking back a grant nobody used gives nothing away, and it undoes a
+    // decision: the role and the ceremony of one.
+    gate("policy_cancel_grant", Role::Approver, true),
     // Commands that change enforcement state, sign an action, delete data, drive
     // a remote box, spawn real work, or pair a device: `admin` only.
     // A standing grant: the same ceremony as a grant, and a higher floor, because

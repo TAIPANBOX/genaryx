@@ -25,7 +25,7 @@ use super::env::EnvSource;
 use super::state::{PolicyClient, PolicyInner, PolicyState};
 use genaryx_connectors::{
     Approval, ApprovalDecideResponse, ApprovalTokenClaims, ApprovalVerdict, HeldToolCall,
-    PolicyRecord, WardryxError,
+    KeptGrant, PolicyRecord, WardryxError,
 };
 use genaryx_core::{CommandRecord, command};
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,9 @@ pub struct ApprovalDto {
     /// How the enforcement point knew the agent, which a standing grant has to
     /// admit or it turns this hold into a refusal.
     pub identity_source: Option<String>,
+    /// The grant wardryx kept for the agent's repeat, `None` when it kept none
+    /// or is older (CLAUDE.md invariant 46).
+    pub grant: Option<GrantDto>,
 }
 
 /// The call a held approval is about: a UI-facing mirror of
@@ -88,6 +91,29 @@ pub struct HeldToolCallDto {
     pub target: Option<String>,
     pub arguments_truncated: Option<bool>,
     pub digest: Option<String>,
+}
+
+/// What wardryx says of a grant it kept for the agent's repeat of the call:
+/// how it reaches the call, what became of it and until when. No token.
+#[derive(Debug, Clone, Serialize)]
+pub struct GrantDto {
+    pub delivery: Option<String>,
+    pub state: Option<String>,
+    pub expires_at: Option<String>,
+    pub settled_at: Option<String>,
+    pub settled_by: Option<String>,
+}
+
+impl From<KeptGrant> for GrantDto {
+    fn from(g: KeptGrant) -> Self {
+        Self {
+            delivery: g.delivery,
+            state: g.state,
+            expires_at: g.expires_at,
+            settled_at: g.settled_at,
+            settled_by: g.settled_by,
+        }
+    }
 }
 
 /// A hold's preview as wardryx records it: the state, and the digest a grant
@@ -135,6 +161,7 @@ impl From<&Approval> for ApprovalDto {
             require_preview: a.require_preview(),
             hold_kind: a.hold_kind().map(str::to_string),
             identity_source: a.identity_source().map(str::to_string),
+            grant: a.grant().map(GrantDto::from),
         }
     }
 }
@@ -400,6 +427,23 @@ pub struct DecideOutcome {
     /// its claims could be read: this answer is the only copy there is. Nothing
     /// else in this module or its journal record holds it.
     pub approval_token: Option<RawApprovalToken>,
+    /// Set on a grant wardryx kept for the agent's repeat of the call, which
+    /// needs no token carried to it.
+    pub grant: Option<GrantDto>,
+    pub bus_recorded: bool,
+    pub bus_error: Option<String>,
+}
+
+/// What `policy_cancel_grant` returns, with the same split between wardryx's
+/// verdict and the journal as [`DecideOutcome`].
+#[derive(Debug, Clone, Serialize)]
+pub struct CancelGrantOutcome {
+    pub summary: String,
+    pub http_status: u16,
+    pub verify_result: String,
+    pub sig_alg: String,
+    pub sig_fpr: String,
+    pub grant: Option<GrantDto>,
     pub bus_recorded: bool,
     pub bus_error: Option<String>,
 }
@@ -805,6 +849,7 @@ pub async fn policy_decide_approval(
             sig_fpr: client.sig_fpr.to_string(),
             token,
             approval_token: raw_token_of(decision, &resp),
+            grant: resp.grant().map(GrantDto::from),
             bus_recorded,
             bus_error,
         }),
@@ -812,11 +857,49 @@ pub async fn policy_decide_approval(
     }
 }
 
+/// Take back a granted approval nobody has used yet (wardryx's
+/// `POST /v1/approvals/{id}/cancel-grant`): its one use is spent, so the
+/// agent's repeat is held again and the token opens nothing.
+///
+/// It gives nothing, so wardryx asks for no approver statement. The console
+/// asks for what a decision asks for, the approver role and a passkey, and
+/// journals every attempt. Only the hold's id comes from the browser.
 pub async fn policy_cancel_grant(
-    _id: String,
-    _state: &PolicyState,
-) -> Result<serde_json::Value, PolicyError> {
-    Err(PolicyError::NoEnvironment)
+    id: String,
+    state: &PolicyState,
+) -> Result<CancelGrantOutcome, PolicyError> {
+    let client = ready_client(&state).await?;
+    let operator = crate::console_actor::operator_or(&client.operator);
+    let result = client.client.cancel_grant(&id).await;
+    let (http_status, verify_result) = match &result {
+        Ok(_) => (200, "grant cancelled".to_string()),
+        Err(e) => (status_of(e), format!("error: {e}")),
+    };
+    let (sig_alg, sig_fpr) = crate::console_actor::signature_or(client.sig_alg, client.sig_fpr);
+    let rec = CommandRecord {
+        operator,
+        env: "local".to_string(),
+        action: "console.cancel_grant".to_string(),
+        target: id.clone(),
+        params: json!({}),
+        decision: "allow".to_string(),
+        sig_alg,
+        sig_fpr,
+        http_status,
+        verify_result: verify_result.clone(),
+    };
+    let (bus_recorded, bus_error) = journal(&client, &rec);
+    let resp = result.map_err(PolicyError::from)?;
+    Ok(CancelGrantOutcome {
+        summary: format!("grant of {id} cancelled"),
+        http_status,
+        verify_result,
+        sig_alg: client.sig_alg.to_string(),
+        sig_fpr: client.sig_fpr.to_string(),
+        grant: resp.grant().map(GrantDto::from),
+        bus_recorded,
+        bus_error,
+    })
 }
 
 /// What the journal says of a standing grant, and only that: the agent, the
@@ -1014,6 +1097,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "deny".to_string(),
             approval_token: None,
+            grant: None,
         };
         let (status, verify_result, token, summary) =
             describe_decision_result(DecisionDto::Deny, "ap_1", &Ok(resp));
@@ -1029,6 +1113,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "grant".to_string(),
             approval_token: None,
+            grant: None,
         };
         let (status, verify_result, token, summary) =
             describe_decision_result(DecisionDto::Grant, "ap_1", &Ok(resp));
@@ -1044,6 +1129,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "grant".to_string(),
             approval_token: Some("not-a-valid-token-no-dot".to_string()),
+            grant: None,
         };
         let (status, verify_result, token, summary) =
             describe_decision_result(DecisionDto::Grant, "ap_1", &Ok(resp));
@@ -1065,6 +1151,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "grant".to_string(),
             approval_token: Some(token),
+            grant: None,
         };
 
         let (status, verify_result, token_dto, summary) =
@@ -1096,6 +1183,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "grant".to_string(),
             approval_token: Some(token),
+            grant: None,
         };
         let (_, verify_result, token_dto, summary) =
             describe_decision_result(DecisionDto::Grant, "ap_1", &Ok(resp));
@@ -1115,6 +1203,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "deny".to_string(),
             approval_token: Some("x.y".to_string()),
+            grant: None,
         };
         assert!(raw_token_of(DecisionDto::Deny, &resp).is_none());
     }
@@ -1125,6 +1214,7 @@ mod tests {
             approval_id: "ap_1".to_string(),
             decision: "grant".to_string(),
             approval_token: Some(String::new()),
+            grant: None,
         };
         assert!(raw_token_of(DecisionDto::Grant, &resp).is_none());
     }
@@ -1170,6 +1260,7 @@ mod tests {
                 approval_id: "ap_1".to_string(),
                 decision: "grant".to_string(),
                 approval_token: Some(token),
+                grant: None,
             };
             let (status, verify_result, _, summary) =
                 describe_decision_result(DecisionDto::Grant, "ap_1", &Ok(resp));
