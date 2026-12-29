@@ -73,8 +73,8 @@ RUN cd qryx    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qryx
 # these are copied from the images the stack runs, by digest, and named in the
 # labels below. When a stack moves either plane, this repository cuts a patch
 # release with the new pin.
-FROM ghcr.io/taipanbox/wardryx:v2.10.1@sha256:74d1eb337b97991b967e3eaaa2f479470b7e42059ce9e6f2507421c2239ef8c7 AS wardryx-engine
-FROM ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e AS tokenfuse-engine
+FROM ghcr.io/taipanbox/wardryx:v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5 AS wardryx-engine
+FROM ghcr.io/taipanbox/tokenfuse:v1.38.0@sha256:7d2a55ed1608fa6f6a3bcf5aff21315105bf1fef3a8dcd4042034a340009ffcd AS tokenfuse-engine
 # The Record tab (invariant 54) packs the store with `trailryx-node read
 # --pack` and checks the pack with `trailryx-verify`, so both come from the
 # trailryx release whose crates crates/api pins (scripts/record-pin-is-the-image.sh
@@ -95,8 +95,8 @@ LABEL org.opencontainers.image.title="genaryx"
 # repository's public visibility. `publish` still checks a stranger can pull it.
 LABEL org.opencontainers.image.source="https://github.com/TAIPANBOX/genaryx"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
-LABEL dev.taipanbox.engine.wardryx="v2.10.1@sha256:74d1eb337b97991b967e3eaaa2f479470b7e42059ce9e6f2507421c2239ef8c7"
-LABEL dev.taipanbox.engine.tokenfuse="v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e"
+LABEL dev.taipanbox.engine.wardryx="v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5"
+LABEL dev.taipanbox.engine.tokenfuse="v1.38.0@sha256:7d2a55ed1608fa6f6a3bcf5aff21315105bf1fef3a8dcd4042034a340009ffcd"
 LABEL dev.taipanbox.engine.trailryx="v1.9.0@sha256:04232c404843939ec4475339dceb2314e7d6076b42cf9c546018fd0098ff2f59"
 
 # The two Python tools, installed as real commands (`verdryx`, `engram-mcp`).
