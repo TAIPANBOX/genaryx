@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { grantedTokenFrom, withGranted, withoutGranted, type GrantedToken } from "../lib/approvalToken";
+import { grantedTokenFrom, withGranted, withoutDeadRaw, withoutGranted, type GrantedToken } from "../lib/approvalToken";
+import { grantsOfList, latestOnly, REFRESH_INTERVAL_MS, spentByList } from "../lib/grant";
 import { cssVar } from "../lib/cssVars";
 import { downloadCsv, downloadJson, type ExportMeta } from "../lib/download";
-import { alwaysAllowTool, decideApproval, describePolicyError, fetchApprovals, fetchPolicies } from "../lib/policy";
+import { alwaysAllowTool, cancelGrant, decideApproval, describePolicyError, fetchApprovals, fetchPolicies } from "../lib/policy";
 import {
   APPROVALS_EXPORT_COLUMNS,
   approvalsExportMeta,
@@ -24,7 +25,6 @@ import { Hero, HeroBand, KpiTile, Section } from "./dash";
  * not a live push (the Approvals Inbox and Policy list are plain reads),
  * just a periodic re-fetch plus an always-on refetch right after any
  * decision settles. */
-const REFRESH_INTERVAL_MS = 20_000;
 
 /** Local-day comparison for the hero's "decided today" tile - no timezone
  * conversion, matches how an operator reads their own wall clock. */
@@ -181,17 +181,33 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
   // is left (lib/approvalToken.ts).
   const [grantedTokens, setGrantedTokens] = useState<GrantedToken[]>([]);
 
+  // A refused take-back is said on its own, so the next read of the list does
+  // not wipe it.
+  const [grantProblem, setGrantProblem] = useState<{ id: string; message: string } | null>(null);
+  // Only the newest read is applied: an older one that arrives late would put
+  // back a state the list has since left.
+  const [beginRead] = useState(latestOnly);
+
   const refresh = useCallback(async () => {
     if (!ready) return;
+    const latest = beginRead();
     try {
       const [a, p] = await Promise.all([fetchApprovals(), fetchPolicies()]);
+      if (!latest()) return;
       setApprovals(a);
       setPolicies(p);
       setError(null);
     } catch (err) {
-      setError(err as PolicyError);
+      if (latest()) setError(err as PolicyError);
     }
-  }, [ready]);
+  }, [ready, beginRead]);
+
+  // A token whose one use the list says is gone leaves this view's memory.
+  useEffect(() => {
+    if (!approvals) return;
+    const grants = grantsOfList(approvals);
+    setGrantedTokens((list) => withoutDeadRaw(list, (held) => spentByList(held, grants)));
+  }, [approvals]);
 
   useEffect(() => {
     void refresh();
@@ -249,6 +265,32 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
     [refresh],
   );
 
+  // Taking a grant back. The list is read again whichever way it goes: a
+  // refusal is usually the list having moved on (used, or cancelled and not
+  // recorded). Nothing is rethrown, since the refusal is said here.
+  const handleCancelGrant = useCallback(
+    async (id: string) => {
+      try {
+        const outcome = await cancelGrant(id);
+        setGrantProblem(null);
+        setNotice(
+          outcome.bus_recorded
+            ? `${outcome.summary} - signed console_command recorded, visible in the Bus tab.`
+            : `${outcome.summary} (bus journal not recorded: ${outcome.bus_error ?? "unknown reason"})`,
+        );
+      } catch (err) {
+        const refused = err as PolicyError;
+        const finish =
+          refused.kind === "wardryx" && refused.status === 500
+            ? ' If its row reads cancelled, press "Finish recording" there so wardryx completes its record.'
+            : "";
+        setGrantProblem({ id, message: `Taking back the grant of ${id} failed. ${describePolicyError(refused)}${finish}` });
+      }
+      void refresh();
+    },
+    [refresh],
+  );
+
   if (!ready) {
     return <PolicyEmptyState status={status} />;
   }
@@ -274,6 +316,26 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
       {notice && (
         <div className="d-card px-3 py-2 mono" style={{ fontSize: 11.5, color: "var(--mint)" }}>
           {notice}
+        </div>
+      )}
+
+      {grantProblem && (
+        <div
+          data-testid="grant-problem"
+          role="alert"
+          className="d-card px-3 py-2 mono flex items-center gap-3"
+          style={{ fontSize: 11.5, color: "var(--sev-high)" }}
+        >
+          <span className="flex-1">{grantProblem.message}</span>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: "auto", padding: "0 8px", fontSize: 11 }}
+            aria-label={`Dismiss the error about ${grantProblem.id}`}
+            onClick={() => setGrantProblem(null)}
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -344,6 +406,7 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
             onAlwaysAllow={handleAlwaysAllow}
             grantedTokens={grantedTokens}
             onDismissToken={(approvalId) => setGrantedTokens((list) => withoutGranted(list, approvalId))}
+            onCancelGrant={handleCancelGrant}
             focusApprovalId={focusApprovalId}
             mutedKeys={mutedKeys}
             onToggleMuteAgent={onToggleMuteAgent}

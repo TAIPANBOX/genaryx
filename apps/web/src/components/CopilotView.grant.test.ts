@@ -56,6 +56,10 @@ const calls = vi.hoisted(() => ({
   ask: [] as unknown[][],
   logged: [] as unknown[][],
   decide: [] as unknown[][],
+  /** Set by a test whose wardryx keeps the grant for the agent's repeat. */
+  retry: null as null | { state: string },
+  listed: 0,
+  listFails: false,
 }));
 
 vi.mock("../lib/copilot", async (original) => ({
@@ -75,9 +79,18 @@ vi.mock("../lib/policy", async (original) => ({
   ...(await original<typeof import("../lib/policy")>()),
   decideApproval: async (...args: unknown[]) => {
     calls.decide.push(args);
-    return OUTCOME;
+    return calls.retry === null ? OUTCOME : { ...OUTCOME, grant: keptGrant("waiting") };
+  },
+  fetchApprovals: async () => {
+    calls.listed += 1;
+    if (calls.listFails) throw { kind: "unreachable", reason: "down" };
+    return calls.retry === null ? [] : [{ approval_id: "ap_1", pending: false, grant: keptGrant(calls.retry.state) }];
   },
 }));
+
+function keptGrant(state: string) {
+  return { delivery: "retry", state, expires_at: "2100-01-01T00:00:00Z", settled_at: null, settled_by: null };
+}
 
 let root: Root;
 let host: HTMLDivElement;
@@ -132,6 +145,10 @@ beforeEach(async () => {
   calls.ask.length = 0;
   calls.logged.length = 0;
   calls.decide.length = 0;
+  calls.retry = null;
+  calls.listed = 0;
+  calls.listFails = false;
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const { CopilotView } = await import("./CopilotView");
   const { PopoverProvider } = await import("../lib/popover");
   host = document.createElement("div");
@@ -153,6 +170,7 @@ afterEach(async () => {
     root.unmount();
   });
   host.remove();
+  vi.useRealTimers();
 });
 
 describe("a grant from a Felyx card", () => {
@@ -202,5 +220,51 @@ describe("a grant from a Felyx card", () => {
     });
     expect(document.documentElement.innerHTML).not.toContain(RAW);
     root = createRoot(host);
+  });
+
+  it("a_felyx_grant_the_repeat_applies_shows_no_token_and_follows_the_list", async () => {
+    calls.retry = { state: "redeemed" };
+    await ask("what is waiting for me?");
+    await press("Approve");
+    await press("Confirm approve");
+    await until("the state from the list", () =>
+      document.querySelector('[data-testid="grant-state"]')?.textContent?.includes("Redeemed:") ? true : null,
+    );
+    expect(document.documentElement.outerHTML).not.toContain(RAW);
+    expect(document.querySelector('[data-testid="granted-token-notice"]')).toBeNull();
+  });
+
+  async function grantAKeptOne(state: string): Promise<void> {
+    calls.retry = { state };
+    await ask("what is waiting for me?");
+    await press("Approve");
+    await press("Confirm approve");
+    await until("the state from the list", () => (calls.listed > 0 ? true : null));
+    await settle();
+  }
+
+  async function nextPoll(): Promise<void> {
+    await act(async () => {
+      vi.advanceTimersByTime(20_000);
+    });
+    await settle();
+  }
+
+  it("felyx_stops_reading_the_list_once_the_grant_is_spent", async () => {
+    await grantAKeptOne("redeemed");
+    const after = calls.listed;
+    await nextPoll();
+    await nextPoll();
+    expect(calls.listed).toBe(after);
+  });
+
+  it("felyx_says_when_the_state_of_a_grant_could_not_be_refreshed", async () => {
+    await grantAKeptOne("waiting");
+    calls.listFails = true;
+    await nextPoll();
+    expect(document.querySelector('[data-testid="grant-state"]')?.textContent).toContain("could not be refreshed");
+    calls.listFails = false;
+    await nextPoll();
+    expect(document.querySelector('[data-testid="grant-state"]')?.textContent).not.toContain("could not be refreshed");
   });
 });

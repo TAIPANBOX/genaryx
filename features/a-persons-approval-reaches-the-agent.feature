@@ -15,12 +15,17 @@ Feature: A person's approval in the console reaches the agent
   the reason for a hold and the target of the tool, so that nobody decides blind,
   and says so where wardryx sends no arguments or the arguments were truncated.
 
+  @decided 2026-12-29: the console hides the raw grant by default and shows it
+  only when a person asks for it, because a wardryx that keeps the grant applies
+  it when the agent repeats the same call. Where wardryx keeps none, everything
+  above holds as before.
+
   # @test:a_grant_answers_with_the_raw_token_wardryx_minted
   # @test:a_grant_through_the_router_answers_the_raw_token_and_keeps_no_copy
   # @test:a_grant_in_the_console_shows_the_raw_token_once_with_its_header
   # @test:the_panel_shows_the_raw_token_the_header_and_the_countdown
   Scenario: A grant shows the raw token once, with the header it goes in
-    Given a call held for a person
+    Given a call held for a person by a wardryx that keeps no grant
     When the operator grants it in the console
     Then the console shows the raw token wardryx minted
     And it names the header x-fuse-approval-token
@@ -211,3 +216,104 @@ Feature: A person's approval in the console reaches the agent
     When the operator reads the row
     Then those characters are written out by code point
     And a hold's context of any shape costs the row nothing
+
+  # @test:a_grant_the_repeat_applies_keeps_the_token_out_of_the_document
+  # @test:the_time_a_grant_lasts_carries_the_date_when_it_is_not_today
+  # @test:a_grant_answers_with_what_wardryx_said_of_the_kept_grant
+  # @test:a_grant_the_repeat_applies_neither_holds_the_page_nor_raises_the_notice
+  Scenario: A grant wardryx keeps says the repeat passes, and draws no token
+    Given a wardryx that keeps a grant for the agent's repeat of the call
+    When the operator grants the hold
+    Then the console says the agent's next repeat of the same call passes once, and until when
+    And it says a changed call is held again
+    And the raw token is nowhere in the document, and leaving the page asks nothing
+
+  # @test:the_token_of_a_retry_grant_is_in_no_document_store_address_log_or_export
+  # @test:a_felyx_grant_the_repeat_applies_shows_no_token_and_follows_the_list
+  Scenario: The token of a kept grant reaches no store, address, log or export
+    Given a kept grant
+    When the operator exports the approval trail and reads the page
+    Then no storage, cookie, address, console line or exported file holds the token
+
+  # @test:asking_for_the_token_by_hand_shows_it_with_its_safeguards_and_says_one_use
+  Scenario: A person can still ask for the token by hand
+    Given a kept grant
+    When the operator asks for the token
+    Then it is shown with its header, its countdown, its notice and the question before leaving
+    And the console says both ways open the same single use
+
+  # @test:the_queue_carries_every_grant_state_and_never_a_token
+  # @test:a_grant_wardryx_reads_as_spent_says_so_and_offers_no_token
+  # @test:the_clock_alone_never_reads_a_waiting_grant_as_expired
+  # @test:a_state_this_console_does_not_know_is_shown_as_unknown_never_as_redeemed
+  # @test:a_list_that_no_longer_says_what_became_of_a_grant_reads_as_unknown
+  # @test:the_approval_trail_carries_what_became_of_a_kept_grant
+  Scenario: What became of a grant is what wardryx's list says
+    Given a kept grant
+    When wardryx's list reads it as redeemed, cancelled or expired
+    Then the console says which, and offers no token for it
+    But a state the console does not know reads as unknown, never as redeemed
+    And the browser's clock alone never turns a waiting grant into an expired one
+
+  # @test:anything_but_a_readable_retry_grant_shows_the_token_as_before
+  # @test:an_older_wardryx_or_a_grant_that_cannot_be_read_says_nothing_and_costs_no_row
+  Scenario: Anything but a readable kept grant behaves as before
+    Given a wardryx that is older, delivers by token, or says something unknown
+    When the operator grants a hold
+    Then the raw token is shown once, as before
+
+  # @test:the_decided_row_says_the_repeat_passes_once_and_can_take_the_grant_back
+  # @test:cancelling_a_grant_asks_wardryx_to_cancel_it_and_journals_it
+  # @test:a_refused_cancel_says_why_in_wardryxs_words_and_is_journaled
+  # @test:an_id_cannot_address_another_route
+  # @test:cancelling_a_grant_is_an_approver_act_with_the_ceremony
+  Scenario: A grant nobody used can be taken back
+    Given a grant that waits for the agent's repeat
+    When the operator cancels it, with a passkey
+    Then wardryx is asked to cancel it and the attempt is journaled
+    And the console reads it as cancelled
+    But a grant already used is refused in wardryx's own words
+
+  # @test:cancelling_with_an_approver_key_needs_the_passkey_a_decision_needs
+  # @test:a_passkey_confirmed_cancel_goes_through_with_an_approver_key
+  Scenario: A grant is taken back only by what could have decided it
+    Given a console with an approver key file
+    When a session with no passkey confirmation asks to take a grant back
+    Then it is refused before wardryx is asked, and the refusal is journaled
+
+  # @test:a_waiting_grant_can_be_taken_back_from_its_panel_under_its_own_name
+  # @test:a_refused_take_back_reads_the_list_again_and_keeps_the_error_in_sight
+  # @test:a_cancellation_wardryx_could_not_record_can_still_be_finished
+  # @test:a_recorded_cancellation_offers_nothing_more_to_finish
+  Scenario: A take-back that did not go through is said and can be followed up
+    Given a grant that waits for the agent's repeat
+    When wardryx refuses to take it back
+    Then the page says why, reads the list again and keeps the reason in sight
+    And a cancellation wardryx could not record can still be finished
+
+  # @test:an_older_read_that_arrives_late_neither_wins_nor_redraws_the_token
+  # @test:a_list_read_before_the_decision_does_not_make_the_grant_unknown
+  # @test:a_token_wardryx_reads_as_spent_is_dropped_from_the_page_for_good
+  # @test:felyx_stops_reading_the_list_once_the_grant_is_spent
+  # @test:felyx_says_when_the_state_of_a_grant_could_not_be_refreshed
+  # @test:a_grant_whose_state_could_not_be_refreshed_says_so
+  Scenario: The newest word of the list stands, and a spent token leaves the page
+    Given a kept grant the view follows
+    When an older answer of the list arrives late
+    Then it changes nothing
+    And a token the list reads as spent is dropped from the view's memory
+    But a list that could not be read again is said to be what was last read
+
+  # @test:felyx_reads_only_the_known_fields_of_a_kept_grant
+  Scenario: Felyx reads nothing of a grant but the fields the console knows
+    Given a wardryx that puts something more beside the grant
+    When Felyx lists the approvals
+    Then only the known fields reach the model
+
+  # @test:a_change_of_state_is_announced_in_a_live_region_that_was_already_there
+  # @test:focus_stays_on_the_grant_when_the_list_hides_the_token_it_showed
+  Scenario: A change of a grant's state is announced and keeps the focus
+    Given a kept grant on screen
+    When the list reads it as spent
+    Then a live region says so, and the focus stays on the grant
+

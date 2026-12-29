@@ -1115,6 +1115,21 @@ pub async fn dispatch(ctx: &Arc<Ctx>, name: &str, args: Value) -> Result<Respons
                 genaryx_api::policy::commands::policy_grant_tool(a.id, &ctx.policy).await,
             ))
         }
+        "policy_cancel_grant" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                id: String,
+            }
+            let a: A = decode(args)?;
+            Ok(reply(
+                genaryx_api::policy::commands::policy_cancel_grant(
+                    a.id,
+                    &ctx.policy,
+                    &ctx.approver,
+                )
+                .await,
+            ))
+        }
         "policy_list_approvals" => Ok(reply(
             genaryx_api::policy::commands::policy_list_approvals(&ctx.policy).await,
         )),
@@ -1632,6 +1647,7 @@ mod tests {
             ),
             ("policy_approval_preview", json!({ "id": "hold-1" })),
             ("policy_grant_tool", json!({ "id": "hold-1" })),
+            ("policy_cancel_grant", json!({ "id": "hold-1" })),
             ("policy_list_approvals", json!({})),
             ("policy_list_policies", json!({})),
             ("policy_enforcement_status", json!({})),
@@ -2112,6 +2128,7 @@ mod tests {
             "policy_decide_approval",
             "policy_approval_preview",
             "policy_grant_tool",
+            "policy_cancel_grant",
             "case_seal",
             "remedy_check",
             "case_pack",

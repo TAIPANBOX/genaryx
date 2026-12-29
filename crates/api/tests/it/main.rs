@@ -31,6 +31,7 @@ mod events_ui_test;
 mod evidence_build_test;
 mod felyx_bench_test;
 mod gateway_posture_test;
+mod grant_delivery_test;
 mod identity_commands_test;
 mod keys_panel_test;
 mod keys_witness_test;

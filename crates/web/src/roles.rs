@@ -168,6 +168,9 @@ const COMMANDS: &[Gate] = &[
     gate("stats_counts", Role::Viewer, false),
     // Commands that grant or deny a Wardryx approval: `approver` and up.
     gate("policy_decide_approval", Role::Approver, true),
+    // Taking back a grant nobody used gives nothing away, and it undoes a
+    // decision: the role and the ceremony of one.
+    gate("policy_cancel_grant", Role::Approver, true),
     // Commands that change enforcement state, sign an action, delete data, drive
     // a remote box, spawn real work, or pair a device: `admin` only.
     // A standing grant: the same ceremony as a grant, and a higher floor, because
@@ -509,6 +512,7 @@ mod tests {
         "money_kill_run",
         "money_set_budget",
         "money_set_unit_budget",
+        "policy_cancel_grant",
         "policy_decide_approval",
         "policy_grant_tool",
         "remote_operator_wg_config",
@@ -542,6 +546,15 @@ mod tests {
     fn a_standing_grant_is_an_admin_row_with_the_ceremony() {
         let row = gate_of("policy_grant_tool").expect("policy_grant_tool has no row");
         assert_eq!(row.role, Role::Admin);
+        assert!(row.ceremony);
+    }
+
+    /// Taking back a grant nobody used is part of deciding it: the role and the
+    /// ceremony of the decision it takes back.
+    #[test]
+    fn cancelling_a_grant_is_an_approver_act_with_the_ceremony() {
+        let row = gate_of("policy_cancel_grant").expect("policy_cancel_grant has no row");
+        assert_eq!(row.role, Role::Approver);
         assert!(row.ceremony);
     }
 

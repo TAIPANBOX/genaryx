@@ -139,9 +139,14 @@ In the order it was built, each with its date and the invariant in [CLAUDE.md](.
   from the browser. An agent id with no trust domain has the button off, with a
   line saying why. The inbox offers it in a row of its own once one agent has
   been granted one tool three times (CLAUDE.md invariant 47).
-- **Per-action WebAuthn ceremony (D15/B3 part 2).** The eleven privileged
+- **A grant that applies itself at the retry.** Where wardryx keeps a grant, the
+  console draws no token: it says the agent's next repeat of the same call passes
+  once and until when, follows the grant's state from wardryx's list, hands the
+  token over only when a person asks, and can take a waiting grant back
+  (CLAUDE.md invariant 46).
+- **Per-action WebAuthn ceremony (D15/B3 part 2).** The twelve privileged
   commands (`money_kill_run`, `money_set_budget`, `policy_decide_approval`,
-  `policy_grant_tool`, `remote_operator_wg_config`, `remote_operator_wg_revoke`,
+  `policy_grant_tool`, `policy_cancel_grant`, `remote_operator_wg_config`, `remote_operator_wg_revoke`,
   `delegation_revoke`, `money_close_retained`, `money_set_unit_budget`,
   `agent_stop`, `agent_lift`)
   additionally require a fresh, per-action passkey

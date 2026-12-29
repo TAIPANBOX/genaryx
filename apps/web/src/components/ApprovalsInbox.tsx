@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cssVar } from "../lib/cssVars";
 import { ApprovalOutcomeBadge } from "./ApprovalOutcomeBadge";
@@ -7,10 +7,12 @@ import {
   APPROVAL_TOKEN_HEADER,
   grantedTokenNotice,
   isExpired,
+  ONE_USE_EITHER_WAY,
   SINGLE_USE_EXCEPTION,
   tokenPlainLine,
   type GrantedToken,
 } from "../lib/approvalToken";
+import { deliversByRetry, grantStateLine, grantsOfList, isSpent, rowGrantLine, takeBackOf } from "../lib/grant";
 import { useLeaveGuard } from "../lib/leaveGuard";
 import { agentIdFromMuteKey, muteKey } from "../lib/notifications";
 import { repeatOffers, standingGrantOffer, type RepeatOffer, type StandingGrantOffer } from "../lib/standingGrant";
@@ -27,7 +29,7 @@ import {
   NOT_RECORDED,
   visibleText,
 } from "../lib/policyExport";
-import type { Approval, ApprovalPreview, Decision, PolicyRecord } from "../policyTypes";
+import type { Approval, ApprovalPreview, Decision, Grant, PolicyRecord } from "../policyTypes";
 import { fetchApprovalPreview } from "../lib/policy";
 import { ArgumentPreview } from "./ArgumentPreview";
 import { ConfirmButton } from "./ConfirmButton";
@@ -136,10 +138,13 @@ export function GrantedTokenPanel({
   onDismiss,
   onCopied,
   panelRef,
+  note,
 }: {
   granted: GrantedToken;
   onDismiss: () => void;
   onCopied?: () => void;
+  /** A line above the token, for one a person asked for. */
+  note?: string;
   panelRef?: (panel: HTMLDivElement | null) => void;
 }) {
   const { claims, raw } = granted;
@@ -179,10 +184,15 @@ export function GrantedTokenPanel({
           {granted.approvalId}
         </span>
         <div className="flex-1" />
-        <button type="button" className="icon-btn" style={{ width: "auto", padding: "0 8px", fontSize: 11 }} onClick={onDismiss}>
+        <button type="button" className="icon-btn" style={{ width: "auto", padding: "0 8px", fontSize: 11 }} aria-label={`Dismiss grant of ${granted.approvalId}`} onClick={onDismiss}>
           Dismiss
         </button>
       </div>
+      {note !== undefined && (
+        <span className="text-[12px]" style={{ color: "var(--fg)" }}>
+          {note}
+        </span>
+      )}
       {!expired && (
         <div className="flex flex-col gap-1">
           <span className="text-[11px]" style={{ color: "var(--dim)" }}>
@@ -247,6 +257,108 @@ export function GrantedTokenPanel({
   );
 }
 
+/** Take a waiting grant back, or finish the record of one that could not be written. */
+function TakeBackButton({
+  grant,
+  approvalId,
+  onTakeBack,
+}: {
+  grant: Grant | null | undefined;
+  approvalId: string;
+  onTakeBack?: (id: string) => Promise<void>;
+}) {
+  const what = takeBackOf(grant);
+  if (what === null || onTakeBack === undefined) return null;
+  return (
+    <ConfirmButton
+      key={what}
+      label={what === "take" ? "Take grant back" : "Finish recording"}
+      confirmLabel={what === "take" ? "Confirm take grant back" : "Confirm finish recording"}
+      about={approvalId}
+      tone="var(--sev-critical)"
+      onConfirm={() => onTakeBack(approvalId)}
+    />
+  );
+}
+
+/**
+ * A grant wardryx applies at the agent's next repeat of the call (CLAUDE.md
+ * invariant 46). The token is not drawn here: nothing has to be carried, and the
+ * panel says what happens instead. `onReveal` is the button that hands it over
+ * anyway, left out once wardryx says the grant cannot be used any more.
+ */
+function RetryGrantPanel({
+  granted,
+  line,
+  onReveal,
+  onDismiss,
+  panelRef,
+  takeBack,
+}: {
+  granted: GrantedToken;
+  line: string;
+  takeBack?: ReactNode;
+  onReveal?: () => void;
+  onDismiss: () => void;
+  panelRef?: (panel: HTMLDivElement | null) => void;
+}) {
+  const { claims } = granted;
+  return (
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      role="region"
+      aria-label={`Grant of ${granted.approvalId}`}
+      className="panel px-4 py-3 flex flex-col gap-2"
+      style={{
+        background: "color-mix(in srgb, var(--sev-low) 10%, var(--panel-2))",
+        borderColor: "color-mix(in srgb, var(--sev-low) 45%, var(--line-2))",
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="badge" style={cssVar("tone", "var(--sev-low)")}>
+          granted
+        </span>
+        <span className="mono text-[12px]" style={{ color: "var(--fg)" }}>
+          {granted.approvalId}
+        </span>
+        <div className="flex-1" />
+        <button type="button" className="icon-btn" style={{ width: "auto", padding: "0 8px", fontSize: 11 }} aria-label={`Dismiss grant of ${granted.approvalId}`} onClick={onDismiss}>
+          Dismiss
+        </button>
+      </div>
+      <span data-testid="grant-state" className="text-[12px]" style={{ color: "var(--fg)" }}>
+        {line}
+      </span>
+      {claims !== null && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+          <Field label="agent" value={claims.agent_id} />
+          <Field label="run" value={claims.run_id} />
+          <Field label="tools" value={claims.tools.length > 0 ? claims.tools.join(", ") : "(none)"} />
+          <Field label="ceiling" value={formatUsd(claims.cost_ceiling_usd)} />
+        </div>
+      )}
+      {takeBack}
+      {onReveal && (
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: "auto", padding: "0 8px", fontSize: 11, whiteSpace: "nowrap" }}
+            aria-label={`Hand the token over by hand for ${granted.approvalId}`}
+            onClick={onReveal}
+          >
+            Hand the token over by hand
+          </button>
+          <span className="text-[11px]" style={{ color: "var(--faint)" }}>
+            Nothing has to be copied. Leaving this view drops the token from this page; the repeat still passes.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The clock a list of tokens reads expiry from. It ticks each second only while
  * there is a token to read it for, and reads the time afresh when one arrives. */
 function useNowMs(ticking: boolean): number {
@@ -278,8 +390,16 @@ function useNowMs(ticking: boolean): number {
  */
 export function GrantedTokenList({
   tokens,
+  grants,
+  stale = false,
   onDismiss,
+  onTakeBack,
 }: {
+  /** What wardryx's list says of each decided hold's grant (`lib/grant.ts`). */
+  grants?: ReadonlyMap<string, Grant | null>;
+  /** The newest read of that list failed. */
+  stale?: boolean;
+  onTakeBack?: (id: string) => Promise<void>;
   tokens: readonly GrantedToken[];
   onDismiss: (approvalId: string) => void;
 }) {
@@ -287,8 +407,34 @@ export function GrantedTokenList({
   const [copied, setCopied] = useState<ReadonlySet<string>>(() => new Set());
   const panels = useRef(new Map<string, HTMLDivElement>());
   const shown = useRef(new Set<string>());
+  // The kept grants whose token a person asked for, by approval id.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const [justRevealed, setJustRevealed] = useState<string | null>(null);
 
-  const alive = tokens.filter((g) => !isExpired(g, now));
+  /** The list wins over the grant's own answer, a `null` in it included. */
+  const current = (g: GrantedToken): Grant | null => {
+    const listed = grants?.get(g.approvalId);
+    return listed === undefined ? (g.grant ?? null) : listed;
+  };
+  /** Whether this token is drawn: always, unless the repeat delivers the grant,
+   * and then only once asked for and while wardryx has not spent it. */
+  const drawn = (g: GrantedToken): boolean =>
+    !deliversByRetry(g.grant) || (g.raw !== "" && revealed.has(g.approvalId) && !isSpent(current(g)));
+  const lineOf = (g: GrantedToken): string => {
+    const grant = current(g);
+    const unread = stale && !isSpent(grant) ? " The state could not be refreshed; this is what was last read." : "";
+    return `${grantStateLine(grant, now)}${unread}`;
+  };
+  // A live region is read out when its text changes, so it stands before there
+  // is anything to say and is filled after it stands.
+  const lines = tokens
+    .filter((g) => deliversByRetry(g.grant))
+    .map((g) => `Grant of ${g.approvalId}: ${lineOf(g)}`)
+    .join(" ");
+  const [said, setSaid] = useState("");
+  useEffect(() => setSaid(lines), [lines]);
+
+  const alive = tokens.filter((g) => drawn(g) && !isExpired(g, now));
   const notCopied = alive.filter((g) => !copied.has(g.approvalId));
   useLeaveGuard(notCopied.length > 0);
 
@@ -306,6 +452,30 @@ export function GrantedTokenList({
     if (fresh) bringIntoView(fresh.approvalId);
   }, [tokens, bringIntoView]);
 
+  useEffect(() => {
+    if (justRevealed !== null) bringIntoView(justRevealed);
+  }, [justRevealed, bringIntoView]);
+
+  // A token the list takes off the screen takes the focus with it, so the
+  // focus goes to the panel that stands in its place.
+  const wasDrawn = useRef(new Set<string>());
+  useEffect(() => {
+    for (const g of tokens) {
+      const is = drawn(g);
+      const lost = document.activeElement === null || document.activeElement === document.body;
+      if (!is && lost && wasDrawn.current.has(g.approvalId)) {
+        panels.current.get(g.approvalId)?.focus({ preventScroll: true });
+      }
+      if (is) wasDrawn.current.add(g.approvalId);
+      else wasDrawn.current.delete(g.approvalId);
+    }
+  });
+
+  const reveal = (approvalId: string) => {
+    setRevealed((set) => new Set(set).add(approvalId));
+    setJustRevealed(approvalId);
+  };
+
   const markCopied = useCallback((approvalId: string) => {
     setCopied((set) => (set.has(approvalId) ? set : new Set(set).add(approvalId)));
   }, []);
@@ -314,18 +484,50 @@ export function GrantedTokenList({
 
   return (
     <>
-      {tokens.map((granted) => (
-        <GrantedTokenPanel
-          key={granted.approvalId}
-          granted={granted}
-          onDismiss={() => onDismiss(granted.approvalId)}
-          onCopied={() => markCopied(granted.approvalId)}
-          panelRef={(panel) => {
-            if (panel) panels.current.set(granted.approvalId, panel);
-            else panels.current.delete(granted.approvalId);
-          }}
-        />
-      ))}
+      <span data-testid="grant-announcer" role="status" className="sr-only">
+        {said}
+      </span>
+      {tokens.map((granted) => {
+        const panelRef = (panel: HTMLDivElement | null) => {
+          if (panel) panels.current.set(granted.approvalId, panel);
+          else panels.current.delete(granted.approvalId);
+        };
+        const retry = deliversByRetry(granted.grant);
+        const line = retry ? lineOf(granted) : undefined;
+        const takeBack = retry ? (
+          <TakeBackButton grant={current(granted)} approvalId={granted.approvalId} onTakeBack={onTakeBack} />
+        ) : undefined;
+        if (!drawn(granted)) {
+          return (
+            <RetryGrantPanel
+              key={granted.approvalId}
+              granted={granted}
+              line={line ?? ""}
+              onReveal={isSpent(current(granted)) || granted.raw === "" ? undefined : () => reveal(granted.approvalId)}
+              takeBack={takeBack}
+              onDismiss={() => onDismiss(granted.approvalId)}
+              panelRef={panelRef}
+            />
+          );
+        }
+        return (
+          <div key={granted.approvalId} className="flex flex-col gap-1">
+            {line !== undefined && (
+              <span data-testid="grant-state" className="text-[12px]" style={{ color: "var(--fg)" }}>
+                {line}
+              </span>
+            )}
+            {takeBack}
+            <GrantedTokenPanel
+              granted={granted}
+              note={retry ? ONE_USE_EITHER_WAY : undefined}
+              onDismiss={() => onDismiss(granted.approvalId)}
+              onCopied={() => markCopied(granted.approvalId)}
+              panelRef={panelRef}
+            />
+          </div>
+        );
+      })}
       {pointAt !== undefined &&
         createPortal(
           <div
@@ -624,11 +826,14 @@ function HistoryRow({
   approval,
   highlighted,
   onOpenAgent,
+  onCancelGrant,
 }: {
   approval: Approval;
   highlighted: boolean;
   onOpenAgent: (agentId: string) => void;
+  onCancelGrant?: (id: string) => Promise<void>;
 }) {
+  const grantLine = rowGrantLine(approval.grant, Date.now());
   return (
     <div
       id={`approval-${approval.approval_id}`}
@@ -660,7 +865,13 @@ function HistoryRow({
         <span className="mono truncate text-[11px]" style={{ color: "var(--faint)" }} title={approvalArgumentsTitle(approval)}>
           target {approvalTargetLabel(approval)} &middot; arguments {approvalArgumentsLabel(approval)}
         </span>
+        {grantLine !== null && (
+          <span data-testid="row-grant-state" className="truncate text-[11px]" style={{ color: "var(--dim)" }}>
+            {grantLine}
+          </span>
+        )}
       </div>
+      <TakeBackButton grant={approval.grant} approvalId={approval.approval_id} onTakeBack={onCancelGrant} />
       <span className="mono tabular text-[11.5px]" style={{ color: "var(--dim)" }}>
         {approval.est_cost_usd !== null ? formatUsd(approval.est_cost_usd) : "-"}
       </span>
@@ -724,6 +935,7 @@ export function ApprovalsInbox({
   onAlwaysAllow,
   grantedTokens,
   onDismissToken,
+  onCancelGrant,
   focusApprovalId,
   mutedKeys,
   onToggleMuteAgent,
@@ -739,6 +951,8 @@ export function ApprovalsInbox({
   onAlwaysAllow: (id: string) => Promise<void>;
   grantedTokens: readonly GrantedToken[];
   onDismissToken: (approvalId: string) => void;
+  /** Takes back a grant nobody has used yet, after the ceremony of a decision. */
+  onCancelGrant?: (id: string) => Promise<void>;
   focusApprovalId: string | null;
   mutedKeys: ReadonlySet<string>;
   onToggleMuteAgent: (agentId: string) => void;
@@ -760,7 +974,12 @@ export function ApprovalsInbox({
 
   return (
     <div className="flex flex-col gap-3 px-5">
-      <GrantedTokenList tokens={grantedTokens} onDismiss={onDismissToken} />
+      <GrantedTokenList
+        tokens={grantedTokens}
+        grants={grantsOfList(approvals)}
+        onDismiss={onDismissToken}
+        onTakeBack={onCancelGrant}
+      />
 
       <MutedAgentsStrip mutedAgents={mutedAgentIds} onUnmute={onToggleMuteAgent} />
 
@@ -804,6 +1023,7 @@ export function ApprovalsInbox({
               approval={a}
               highlighted={a.approval_id === focusApprovalId}
               onOpenAgent={onOpenAgent}
+              onCancelGrant={onCancelGrant}
             />
           ))}
         </div>
