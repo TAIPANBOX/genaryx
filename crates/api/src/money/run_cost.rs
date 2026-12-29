@@ -101,7 +101,9 @@ pub async fn money_run_cost(config: RunCostConfig, run_id: String) -> RunCostRep
         )
     });
     match read.await {
-        Ok(Ok(cost)) => RunCostReply::Ready { cost: Box::new(cost) },
+        Ok(Ok(cost)) => RunCostReply::Ready {
+            cost: Box::new(cost),
+        },
         Ok(Err(e)) => reply_of(e),
         Err(_) => RunCostReply::Unavailable {
             detail: "the read did not finish".to_string(),

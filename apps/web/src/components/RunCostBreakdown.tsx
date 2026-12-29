@@ -196,7 +196,13 @@ export function RunCostBreakdown({ runId }: { runId: string }) {
     };
   }, [runId]);
   return (
-    <div role="region" aria-label={`Cost of run ${runId}`} style={{ padding: "8px 20px 14px" }}>
+    // The board scrolls sideways when it is narrow (see RunsBoard), so the panel
+    // keeps to the visible left edge and wraps rather than running under it.
+    <div
+      role="region"
+      aria-label={`Cost of run ${runId}`}
+      style={{ position: "sticky", left: 0, maxWidth: 640, padding: "8px 20px 14px" }}
+    >
       <RunCostBody reply={reply} error={error} />
     </div>
   );

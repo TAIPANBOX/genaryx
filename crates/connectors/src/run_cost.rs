@@ -196,8 +196,7 @@ pub fn parse_run_cost(stdout: &[u8], asked: &str) -> Result<RunCost, RunCostErro
     if raw.run_id != asked {
         return Err(RunCostError::Unreadable("it is about another run"));
     }
-    if !components_add_up(&raw.figures)
-        || raw.steps.iter().any(|s| !components_add_up(&s.figures))
+    if !components_add_up(&raw.figures) || raw.steps.iter().any(|s| !components_add_up(&s.figures))
     {
         return Err(RunCostError::Unreadable(
             "its components do not add up to its cost",

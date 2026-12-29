@@ -59,7 +59,10 @@ fn run_cost_parses_the_published_fixture() {
         (est.new_tokens_est, est.resent_tokens_est),
         (Some(3100), Some(1500))
     );
-    assert_eq!((est.measured_calls, est.sent_calls, est.priced_calls), (3, 4, 3));
+    assert_eq!(
+        (est.measured_calls, est.sent_calls, est.priced_calls),
+        (3, 4, 3)
+    );
     let steps: Vec<(u64, &str, Option<u64>, Option<u64>)> = cost
         .steps
         .iter()
@@ -139,11 +142,16 @@ fn a_component_the_gateway_did_not_give_is_not_in_the_answer() {
             .as_object_mut()
             .expect("components")
             .remove("input_cache_unknown");
-        v.as_object_mut().expect("run").remove("tool_results_estimate");
+        v.as_object_mut()
+            .expect("run")
+            .remove("tool_results_estimate");
     });
     let cost = parsed(&text, "run-components");
     assert!(
-        !cost.components.iter().any(|c| c.key == "input_cache_unknown"),
+        !cost
+            .components
+            .iter()
+            .any(|c| c.key == "input_cache_unknown"),
         "{:?}",
         cost.components
     );
@@ -272,8 +280,11 @@ fn a_run_the_trace_does_not_hold_and_a_failed_read_are_not_an_empty_answer() {
         r#"echo "run-cost error: $(cat "$0.err")" >&2; exit 1"#,
     );
     let client = TokenfuseClient::new(&bin);
-    std::fs::write(sidecar(&bin, "err"), "no calls of run 'r' in the trace at '/t'")
-        .expect("err");
+    std::fs::write(
+        sidecar(&bin, "err"),
+        "no calls of run 'r' in the trace at '/t'",
+    )
+    .expect("err");
     assert!(matches!(
         ask(&client, &dir, "r", None),
         Err(RunCostError::NotInTrace)
@@ -307,11 +318,16 @@ fn a_hung_child_is_killed_at_its_time_limit() {
         assert!(
             matches!(
                 got,
-                Err(RunCostError::Tool(TokenfuseError::Stopped(Stopped::Late { .. })))
+                Err(RunCostError::Tool(TokenfuseError::Stopped(
+                    Stopped::Late { .. }
+                )))
             ),
             "{got:?}"
         );
-        assert!(started.elapsed() < Duration::from_secs(2), "it was waited for");
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "it was waited for"
+        );
     }
     std::thread::sleep(Duration::from_secs(3));
     assert!(!left.exists(), "what the tool started was still running");
@@ -327,7 +343,9 @@ fn a_full_set_of_places_starts_nothing() {
     assert!(
         matches!(
             got,
-            Err(RunCostError::Tool(TokenfuseError::Stopped(Stopped::Busy { limit: 0 })))
+            Err(RunCostError::Tool(TokenfuseError::Stopped(Stopped::Busy {
+                limit: 0
+            })))
         ),
         "{got:?}"
     );

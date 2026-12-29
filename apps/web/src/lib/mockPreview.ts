@@ -1113,6 +1113,14 @@ function mockRunCost(runId: string) {
   const first = share(20);
   const second = share(35);
   const calls = Math.max(3, run.calls);
+  // Tool results as a third of the input, so the estimate fits the lines above.
+  const tokensIn = Math.floor(input / 3);
+  const tools = Math.floor(tokensIn / 3);
+  const resent = Math.floor(tools / 3);
+  const fresh = tools - resent;
+  const fresh1 = Math.floor(fresh / 5);
+  const fresh2 = Math.floor(fresh / 2);
+  const resent2 = Math.floor(resent / 3);
   return {
     state: "ready",
     cost: {
@@ -1128,30 +1136,30 @@ function mockRunCost(runId: string) {
       price_row_missing_calls: 0,
       models: [],
       components: [
-        { key: "input", cost_usd: usd(input), tokens: Math.floor(input / 3) },
+        { key: "input", cost_usd: usd(input), tokens: tokensIn },
         { key: "cache_read", cost_usd: usd(read), tokens: Math.floor(read * 3) },
         { key: "cache_write_5m", cost_usd: usd(write), tokens: Math.floor(write / 4) },
         { key: "output", cost_usd: usd(output), tokens: Math.floor(output / 15) },
       ],
       tool_results_estimate: {
         cost_usd_est: usd(Math.floor(input / 3)),
-        tokens_est: 6100,
-        new_tokens_est: 3900,
-        resent_tokens_est: 2200,
+        tokens_est: tools,
+        new_tokens_est: fresh,
+        resent_tokens_est: resent,
         results: 7,
         sent_calls: calls,
         measured_calls: calls,
         priced_calls: calls,
       },
       steps: [
-        { step: 1, cost_usd: usd(first), sent_calls: 1, new_tokens_est: 800, resent_tokens_est: 0 },
-        { step: 2, cost_usd: usd(second), sent_calls: 1, new_tokens_est: 1900, resent_tokens_est: 800 },
+        { step: 1, cost_usd: usd(first), sent_calls: 1, new_tokens_est: fresh1, resent_tokens_est: 0 },
+        { step: 2, cost_usd: usd(second), sent_calls: 1, new_tokens_est: fresh2, resent_tokens_est: resent2 },
         {
           step: 3,
           cost_usd: usd(total - first - second),
           sent_calls: 1,
-          new_tokens_est: 1200,
-          resent_tokens_est: 1400,
+          new_tokens_est: fresh - fresh1 - fresh2,
+          resent_tokens_est: resent - resent2,
         },
       ],
     },

@@ -1016,9 +1016,10 @@ pub async fn dispatch(ctx: &Arc<Ctx>, name: &str, args: Value) -> Result<Respons
             }
             let a: A = decode(args)?;
             let config = genaryx_api::money::run_cost::RunCostConfig::from_env();
-            Ok(ok(
-                genaryx_api::money::run_cost::money_run_cost(config, a.run_id).await,
-            ))
+            Ok(ok(genaryx_api::money::run_cost::money_run_cost(
+                config, a.run_id,
+            )
+            .await))
         }
         "money_units" => Ok(reply(
             genaryx_api::money::units::money_units(&ctx.money).await,

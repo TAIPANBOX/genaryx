@@ -56,7 +56,10 @@ async fn a_run_reads_as_its_components_in_decimal_text() {
     assert_eq!(a["cost"]["cost_usd"], "0.031539");
     assert_eq!(a["cost"]["components"][0]["key"], "input");
     assert_eq!(a["cost"]["components"][0]["cost_usd"], "0.013637");
-    assert_eq!(a["cost"]["tool_results_estimate"]["cost_usd_est"], "0.004881");
+    assert_eq!(
+        a["cost"]["tool_results_estimate"]["cost_usd_est"],
+        "0.004881"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -70,11 +73,23 @@ async fn each_way_of_having_no_answer_is_a_state_of_its_own() {
 
     let a = ask(config(&old, None), "r").await;
     assert_eq!(a["state"], "not_configured", "{a}");
-    assert!(a["missing"].as_str().unwrap().contains("TOKENFUSE_DATA_DIR"));
+    assert!(
+        a["missing"]
+            .as_str()
+            .unwrap()
+            .contains("TOKENFUSE_DATA_DIR")
+    );
 
-    let a = ask(config(Path::new("/nonexistent/tokenfuse"), Some(&old_dir)), "r").await;
+    let a = ask(
+        config(Path::new("/nonexistent/tokenfuse"), Some(&old_dir)),
+        "r",
+    )
+    .await;
     assert_eq!(a["state"], "not_configured", "{a}");
-    assert!(a["missing"].as_str().unwrap().contains("tokenfuse binary"), "{a}");
+    assert!(
+        a["missing"].as_str().unwrap().contains("tokenfuse binary"),
+        "{a}"
+    );
 
     let (dir, bin) = stand_in(
         "none",

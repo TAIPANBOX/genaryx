@@ -145,11 +145,11 @@ pub use qryx::{
     NcscFullMigration, NcscPriority, NcscReport, QRYX_TIMEOUT, QryxClient, QryxError,
     Signature as QryxSignature, VerifyOutcome,
 };
-pub use sse_decoder::{SseDecoder, SseEvent};
-pub use ssh::{SshClient, SshError, SshTarget};
 pub use run_cost::{
     CostComponent, RunCost, RunCostError, RunCostStep, ToolResultsEstimate, parse_run_cost,
 };
+pub use sse_decoder::{SseDecoder, SseEvent};
+pub use ssh::{SshClient, SshError, SshTarget};
 pub use tokenfuse::{
     CostBreakdownRow, CostPerActionReport, TokenfuseClient, TokenfuseError, TokenfuseSavings,
 };
