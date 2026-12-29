@@ -9,9 +9,10 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DecodedToken, Grant } from "../policyTypes";
+import type { Approval, DecodedToken, Grant } from "../policyTypes";
 import type { GrantedToken } from "../lib/approvalToken";
 import { GrantedTokenList } from "./ApprovalsInbox";
+import { grantsOfList } from "../lib/grant";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,9 +48,21 @@ function held(g: Grant | null): GrantedToken {
 let root: Root;
 let host: HTMLDivElement;
 
-function render(tokens: GrantedToken[], grants?: ReadonlyMap<string, Grant | null>): void {
+const takenBack: string[] = [];
+
+function render(tokens: GrantedToken[], grants?: ReadonlyMap<string, Grant | null>, stale = false): void {
   act(() => {
-    root.render(createElement(GrantedTokenList, { tokens, grants, onDismiss: () => {} }));
+    root.render(
+      createElement(GrantedTokenList, {
+        tokens,
+        grants,
+        stale,
+        onDismiss: () => {},
+        onTakeBack: async (id: string) => {
+          takenBack.push(id);
+        },
+      }),
+    );
   });
 }
 
@@ -65,6 +78,12 @@ function expectNoToken(): void {
 
 function buttonNamed(name: string): HTMLButtonElement | undefined {
   return Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === name);
+}
+
+function press(button: HTMLButtonElement | undefined): void {
+  act(() => {
+    button?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
 }
 
 function reveal(): void {
@@ -209,5 +228,53 @@ describe("a grant the agent's repeat applies", () => {
       expect(buttonNamed("Hand the token over by hand"), what).toBeUndefined();
       expect(text(), what).not.toContain("Both ways open");
     }
+  });
+
+  it("a_list_read_before_the_decision_does_not_make_the_grant_unknown", () => {
+    const row = { approval_id: "ap_1", pending: true, grant: null } as unknown as Approval;
+    render([held(grant())], grantsOfList([row]));
+    expect(stateLine()).toContain("passes once, until 12:10");
+  });
+
+  it("a_waiting_grant_can_be_taken_back_from_its_panel_under_its_own_name", async () => {
+    takenBack.length = 0;
+    render([held(grant())]);
+    const take = buttonNamed("Take grant back");
+    expect(take, "the take-back button").toBeDefined();
+    expect(take?.getAttribute("aria-label")).toContain("ap_1");
+    expect(buttonNamed("Hand the token over by hand")?.getAttribute("aria-label")).toContain("ap_1");
+    expect(buttonNamed("Dismiss")?.getAttribute("aria-label")).toContain("ap_1");
+    press(take);
+    await act(async () => {
+      buttonNamed("Confirm take grant back")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(takenBack).toEqual(["ap_1"]);
+    render([held(grant())], new Map([["ap_1", grant({ state: "redeemed" })]]));
+    expect(buttonNamed("Take grant back")).toBeUndefined();
+  });
+
+  it("a_change_of_state_is_announced_in_a_live_region_that_was_already_there", () => {
+    render([]);
+    const region = document.querySelector('[data-testid="grant-announcer"]');
+    expect(region?.getAttribute("role")).toBe("status");
+    render([held(grant())]);
+    render([held(grant())], new Map([["ap_1", grant({ state: "redeemed" })]]));
+    expect(document.querySelector('[data-testid="grant-announcer"]')).toBe(region);
+    expect(region?.textContent).toContain("ap_1");
+    expect(region?.textContent).toContain("Redeemed:");
+  });
+
+  it("focus_stays_on_the_grant_when_the_list_hides_the_token_it_showed", () => {
+    render([held(grant())]);
+    reveal();
+    render([held(grant())], new Map([["ap_1", grant({ state: "redeemed" })]]));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Grant of ap_1");
+  });
+
+  it("a_grant_whose_state_could_not_be_refreshed_says_so", () => {
+    render([held(grant())], new Map([["ap_1", grant()]]), true);
+    expect(stateLine()).toContain("could not be refreshed");
+    render([held(grant())], new Map([["ap_1", grant({ state: "redeemed" })]]), true);
+    expect(stateLine()).not.toContain("could not be refreshed");
   });
 });

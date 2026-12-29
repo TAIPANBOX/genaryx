@@ -867,6 +867,7 @@ pub async fn policy_decide_approval(
 pub async fn policy_cancel_grant(
     id: String,
     state: &PolicyState,
+    _approver: &crate::policy::approver::ApproverKey,
 ) -> Result<CancelGrantOutcome, PolicyError> {
     let client = ready_client(&state).await?;
     let operator = crate::console_actor::operator_or(&client.operator);

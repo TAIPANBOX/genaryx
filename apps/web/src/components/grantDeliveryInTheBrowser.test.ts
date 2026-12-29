@@ -25,6 +25,13 @@ const world = vi.hoisted(() => ({
   state: null as string | null,
   cancelled: [] as string[],
   exported: [] as unknown[],
+  /** The next read of the list is kept back until the test answers it. */
+  keepNextRead: false,
+  answerKeptRead: null as null | (() => void),
+  reads: 0,
+  /** What `cancel-grant` refuses with, and what the list reads afterwards. */
+  refuseCancel: null as null | { status: number; message: string; leaves: string },
+  settledAt: null as string | null,
 }));
 
 function row(): Approval {
@@ -48,7 +55,7 @@ function row(): Approval {
     tool_call: { name: "fetch_url", target: "https://example.invalid", arguments_truncated: false, digest: "ab".repeat(32) },
     hold_kind: null,
     identity_source: null,
-    grant: world.state === null ? null : grant(world.state),
+    grant: world.state === null || world.state === "gone" ? null : { ...grant(world.state), settled_at: world.settledAt },
   };
 }
 
@@ -73,7 +80,15 @@ vi.mock("../lib/policy", async (original) => ({
     wardryx_url: "http://wardryx.invalid",
     org_domain: "example.invalid",
   }),
-  fetchApprovals: async () => [row()],
+  fetchApprovals: async () => {
+    world.reads += 1;
+    const read = [row()];
+    if (!world.keepNextRead) return read;
+    world.keepNextRead = false;
+    return new Promise<Approval[]>((resolve) => {
+      world.answerKeptRead = () => resolve(read);
+    });
+  },
   fetchPolicies: async () => [],
   decideApproval: async () => {
     world.state = "waiting";
@@ -81,6 +96,11 @@ vi.mock("../lib/policy", async (original) => ({
   },
   cancelGrant: async (id: string) => {
     world.cancelled.push(id);
+    const refused = world.refuseCancel;
+    if (refused !== null) {
+      world.state = refused.leaves;
+      throw { kind: "wardryx", status: refused.status, message: refused.message };
+    }
     world.state = "cancelled";
     return { summary: "grant of ap_1 cancelled", bus_recorded: true, bus_error: null };
   },
@@ -129,6 +149,14 @@ function stateLine(): string {
   return document.querySelector('[data-testid="grant-state"]')?.textContent ?? "";
 }
 
+/** The view's next read of the list, without waiting for it. */
+async function nextPoll(): Promise<void> {
+  await act(async () => {
+    vi.advanceTimersByTime(20_000);
+  });
+  await settle();
+}
+
 async function grantTheHold(): Promise<void> {
   await press("Grant");
   await press("Confirm grant");
@@ -139,6 +167,11 @@ beforeEach(async () => {
   world.cancelled.length = 0;
   world.exported.length = 0;
   written.length = 0;
+  world.keepNextRead = false;
+  world.answerKeptRead = null;
+  world.refuseCancel = null;
+  world.settledAt = null;
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const keep = (...args: unknown[]) => {
     written.push(args);
   };
@@ -177,6 +210,7 @@ afterEach(async () => {
   });
   host.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("a grant in the Policy view that the agent's repeat applies", () => {
@@ -202,13 +236,82 @@ describe("a grant in the Policy view that the agent's repeat applies", () => {
     await grantTheHold();
     await until("the history row", () => document.querySelector('[data-testid="row-grant-state"]'));
     expect(document.querySelector('[data-testid="row-grant-state"]')?.textContent).toContain("repeat passes once until");
-    await press("Cancel grant");
-    await press("Confirm cancel grant");
+    await press("Take grant back");
+    await press("Confirm take grant back");
     await until("the cancellation", () => stateLine().includes("Cancelled:"));
     expect(world.cancelled).toEqual(["ap_1"]);
     expect(document.querySelector('[data-testid="row-grant-state"]')?.textContent).toContain("cancelled");
-    expect(buttonNamed("Cancel grant")).toBeUndefined();
+    expect(buttonNamed("Take grant back")).toBeUndefined();
     expect(pageText()).toContain("grant of ap_1 cancelled");
     expect(document.documentElement.outerHTML).not.toContain(RAW);
+  });
+
+  it("a_refused_take_back_reads_the_list_again_and_keeps_the_error_in_sight", async () => {
+    await grantTheHold();
+    await until("the history row", () => document.querySelector('[data-testid="row-grant-state"]'));
+    world.refuseCancel = { status: 409, message: "this approval was already used", leaves: "redeemed" };
+    await press("Take grant back");
+    await press("Confirm take grant back");
+    await until("the list's word", () => stateLine().includes("Redeemed:"));
+    expect(document.querySelector('[data-testid="grant-problem"]')?.textContent).toContain("already used");
+    expect(buttonNamed("Take grant back")).toBeUndefined();
+    await nextPoll();
+    expect(document.querySelector('[data-testid="grant-problem"]')?.textContent).toContain("already used");
+  });
+
+  it("a_cancellation_wardryx_could_not_record_can_still_be_finished", async () => {
+    await grantTheHold();
+    await until("the history row", () => document.querySelector('[data-testid="row-grant-state"]'));
+    world.refuseCancel = { status: 500, message: "internal error", leaves: "cancelled" };
+    await press("Take grant back");
+    await press("Confirm take grant back");
+    await until("the problem", () => document.querySelector('[data-testid="grant-problem"]'));
+    expect(document.querySelector('[data-testid="grant-problem"]')?.textContent).toContain("Finish recording");
+    world.refuseCancel = null;
+    await press("Finish recording");
+    await press("Confirm finish recording");
+    await until("the second call", () => world.cancelled.length === 2);
+    await until("the problem gone", () => document.querySelector('[data-testid="grant-problem"]') === null);
+  });
+
+  it("a_recorded_cancellation_offers_nothing_more_to_finish", async () => {
+    world.settledAt = new Date().toISOString();
+    await grantTheHold();
+    world.state = "cancelled";
+    await nextPoll();
+    await until("the state", () => stateLine().includes("Cancelled:"));
+    expect(buttonNamed("Finish recording")).toBeUndefined();
+  });
+
+  it("an_older_read_that_arrives_late_neither_wins_nor_redraws_the_token", async () => {
+    await grantTheHold();
+    await until("the grant line", () => stateLine().includes("passes once"));
+    await press("Hand the token over by hand");
+    world.keepNextRead = true;
+    await nextPoll();
+    world.state = "redeemed";
+    await nextPoll();
+    await until("the newer word", () => stateLine().includes("Redeemed:"));
+    await act(async () => {
+      world.answerKeptRead?.();
+    });
+    await settle();
+    expect(stateLine()).toContain("Redeemed:");
+    expect(document.documentElement.outerHTML).not.toContain(RAW);
+  });
+
+  it("a_token_wardryx_reads_as_spent_is_dropped_from_the_page_for_good", async () => {
+    await grantTheHold();
+    await until("the grant line", () => stateLine().includes("passes once"));
+    await press("Hand the token over by hand");
+    world.state = "redeemed";
+    await nextPoll();
+    await until("the newer word", () => stateLine().includes("Redeemed:"));
+    // The row is purged a day later, and the list stops saying anything of it.
+    world.state = "gone";
+    await nextPoll();
+    await until("the list saying nothing", () => stateLine().includes("unknown"));
+    expect(document.documentElement.outerHTML).not.toContain(RAW);
+    expect(buttonNamed("Hand the token over by hand")).toBeUndefined();
   });
 });

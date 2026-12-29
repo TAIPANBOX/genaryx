@@ -18,6 +18,7 @@
 
 mod agent_id_header_test;
 mod felyx_checks_references_test;
+mod felyx_reads_a_kept_grant_test;
 mod felyx_reads_budgets_test;
 mod felyx_reads_the_case_test;
 mod felyx_reads_untrusted_text_test;

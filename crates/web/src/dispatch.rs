@@ -1122,7 +1122,8 @@ pub async fn dispatch(ctx: &Arc<Ctx>, name: &str, args: Value) -> Result<Respons
             }
             let a: A = decode(args)?;
             Ok(reply(
-                genaryx_api::policy::commands::policy_cancel_grant(a.id, &ctx.policy).await,
+                genaryx_api::policy::commands::policy_cancel_grant(a.id, &ctx.policy, &ctx.approver)
+                    .await,
             ))
         }
         "policy_list_approvals" => Ok(reply(

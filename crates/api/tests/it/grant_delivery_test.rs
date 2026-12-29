@@ -3,6 +3,7 @@
 //! token, and a waiting grant can be taken back.
 
 use crate::cloud_stub::{spawn_cloud, spawn_recording_cloud};
+use genaryx_api::console_actor::{ConsoleSignature, with_signature};
 use genaryx_api::policy::PolicyState;
 use genaryx_api::policy::approver::ApproverKey;
 use genaryx_api::policy::commands::{
@@ -11,6 +12,7 @@ use genaryx_api::policy::commands::{
 use genaryx_api::policy::env::EnvSource;
 use genaryx_api::policy::state::{BusHandle, PolicyClient, PolicyInner};
 use genaryx_connectors::WardryxClient;
+use genaryx_signing::SoftwareSigner;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -163,7 +165,7 @@ async fn cancelling_a_grant_asks_wardryx_to_cancel_it_and_journals_it() {
     let (base, seen) = spawn_recording_cloud(vec![(CANCEL_ROUTE, "200 OK", body.to_string())]);
     let (dir, bus) = scratch();
     let state = policy_at(&base, Some(bus)).await;
-    let outcome = policy_cancel_grant(APPROVAL.to_string(), &state)
+    let outcome = policy_cancel_grant(APPROVAL.to_string(), &state, &ApproverKey::NotConfigured)
         .await
         .expect("cancelled");
     let answer = serde_json::to_value(&outcome).expect("serialises");
@@ -190,7 +192,7 @@ async fn a_refused_cancel_says_why_in_wardryxs_words_and_is_journaled() {
     )]);
     let (dir, bus) = scratch();
     let state = policy_at(&base, Some(bus)).await;
-    let err = policy_cancel_grant(APPROVAL.to_string(), &state)
+    let err = policy_cancel_grant(APPROVAL.to_string(), &state, &ApproverKey::NotConfigured)
         .await
         .expect_err("a used grant cannot be taken back");
     match err {
@@ -209,7 +211,7 @@ async fn an_id_cannot_address_another_route() {
     let (base, seen) = spawn_recording_cloud(vec![]);
     let state = policy_at(&base, None).await;
     for id in ["", ".", ".."] {
-        let err = policy_cancel_grant(id.to_string(), &state)
+        let err = policy_cancel_grant(id.to_string(), &state, &ApproverKey::NotConfigured)
             .await
             .expect_err("refused");
         assert!(
@@ -218,9 +220,13 @@ async fn an_id_cannot_address_another_route() {
         );
     }
     assert!(seen.lock().expect("seen").is_empty());
-    let err = policy_cancel_grant("ap_1/../../policies".to_string(), &state)
-        .await
-        .expect_err("the stub has no such route");
+    let err = policy_cancel_grant(
+        "ap_1/../../policies".to_string(),
+        &state,
+        &ApproverKey::NotConfigured,
+    )
+    .await
+    .expect_err("the stub has no such route");
     assert!(matches!(err, PolicyError::Wardryx { .. }), "{err:?}");
     let seen = seen.lock().expect("seen");
     assert_eq!(seen.len(), 1);
@@ -228,4 +234,60 @@ async fn an_id_cannot_address_another_route() {
         seen[0].path,
         "/v1/approvals/ap_1%2F..%2F..%2Fpolicies/cancel-grant"
     );
+}
+
+/// Every attempt against a wardryx that would cancel: what a refusal must not
+/// reach.
+fn cancelling_wardryx() -> (String, Arc<std::sync::Mutex<Vec<crate::cloud_stub::Seen>>>) {
+    let body = json!({"approval_id": APPROVAL, "grant": kept("cancelled")});
+    spawn_recording_cloud(vec![(CANCEL_ROUTE, "200 OK", body.to_string())])
+}
+
+fn keyed() -> ApproverKey {
+    let signer = SoftwareSigner::from_scalar(&[7u8; 32]).expect("a test scalar");
+    ApproverKey::Ready(Box::new(signer))
+}
+
+#[tokio::test]
+async fn cancelling_with_an_approver_key_needs_the_passkey_a_decision_needs() {
+    for (what, key) in [
+        ("a key and no passkey", keyed()),
+        (
+            "a key file that cannot be used",
+            ApproverKey::Failed("/etc/genaryx/approver.pem: not a key".to_string()),
+        ),
+    ] {
+        let (base, seen) = cancelling_wardryx();
+        let (dir, bus) = scratch();
+        let state = policy_at(&base, Some(bus)).await;
+        let err = policy_cancel_grant(APPROVAL.to_string(), &state, &key)
+            .await
+            .expect_err(what);
+        assert!(
+            matches!(err, PolicyError::ApproverStatement { .. }),
+            "{what}: {err:?}"
+        );
+        assert!(seen.lock().expect("seen").is_empty(), "{what}");
+        let journal = std::fs::read_to_string(dir.join("console.ndjson")).expect("the journal");
+        assert!(journal.contains("console.cancel_grant"), "{journal}");
+        assert!(journal.contains("refused before wardryx"), "{journal}");
+    }
+}
+
+#[tokio::test]
+async fn a_passkey_confirmed_cancel_goes_through_with_an_approver_key() {
+    let (base, seen) = cancelling_wardryx();
+    let state = policy_at(&base, None).await;
+    let passkey = Some(ConsoleSignature {
+        alg: "webauthn-es256".to_string(),
+        fpr: "credential".to_string(),
+    });
+    let key = keyed();
+    with_signature(
+        passkey,
+        policy_cancel_grant(APPROVAL.to_string(), &state, &key),
+    )
+    .await
+    .expect("cancelled");
+    assert_eq!(seen.lock().expect("seen").len(), 1);
 }
