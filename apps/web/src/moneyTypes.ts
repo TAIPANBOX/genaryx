@@ -272,7 +272,6 @@ export interface RunCostStep {
   step: number;
   cost_usd: string;
   sent_calls: number;
-  measured_calls: number;
   new_tokens_est: number | null;
   resent_tokens_est: number | null;
 }

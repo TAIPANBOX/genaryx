@@ -48,10 +48,10 @@ const COST: RunCost = {
     priced_calls: 3,
   },
   steps: [
-    { step: 2, cost_usd: "0.004056", sent_calls: 1, measured_calls: 1, new_tokens_est: 1500, resent_tokens_est: 0 },
-    { step: 3, cost_usd: "0.000000", sent_calls: 0, measured_calls: 0, new_tokens_est: null, resent_tokens_est: null },
-    { step: 4, cost_usd: "0.015575", sent_calls: 1, measured_calls: 1, new_tokens_est: 1600, resent_tokens_est: 1500 },
-    { step: 6, cost_usd: "0.003250", sent_calls: 1, measured_calls: 0, new_tokens_est: null, resent_tokens_est: null },
+    { step: 2, cost_usd: "0.004056", sent_calls: 1, new_tokens_est: 1500, resent_tokens_est: 0 },
+    { step: 3, cost_usd: "0.000000", sent_calls: 0, new_tokens_est: null, resent_tokens_est: null },
+    { step: 4, cost_usd: "0.015575", sent_calls: 1, new_tokens_est: 1600, resent_tokens_est: 1500 },
+    { step: 6, cost_usd: "0.003250", sent_calls: 1, new_tokens_est: null, resent_tokens_est: null },
   ],
 };
 
