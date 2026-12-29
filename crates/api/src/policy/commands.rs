@@ -522,11 +522,22 @@ fn journal_refusal(
     operator: &str,
     reason: &str,
 ) -> (bool, Option<String>) {
+    journal_refused(client, decision.action(), id, operator, reason)
+}
+
+/// [`journal_refusal`] for any action of this panel.
+fn journal_refused(
+    client: &PolicyClient,
+    action: &str,
+    id: &str,
+    operator: &str,
+    reason: &str,
+) -> (bool, Option<String>) {
     let (sig_alg, sig_fpr) = crate::console_actor::signature_or(client.sig_alg, client.sig_fpr);
     let rec = CommandRecord {
         operator: operator.to_string(),
         env: "local".to_string(),
-        action: decision.action().to_string(),
+        action: action.to_string(),
         target: id.to_string(),
         params: json!({}),
         decision: "refused".to_string(),
@@ -861,16 +872,32 @@ pub async fn policy_decide_approval(
 /// `POST /v1/approvals/{id}/cancel-grant`): its one use is spent, so the
 /// agent's repeat is held again and the token opens nothing.
 ///
-/// It gives nothing, so wardryx asks for no approver statement. The console
-/// asks for what a decision asks for, the approver role and a passkey, and
-/// journals every attempt. Only the hold's id comes from the browser.
+/// It gives nothing, so wardryx asks for no approver statement and none is made.
+/// The console asks for what a decision asks for: the approver role, the
+/// ceremony, and, where an approver key is configured, a passkey that confirmed
+/// this request (CLAUDE.md invariant 35), so a session alone takes back nothing
+/// it could not have decided. Every attempt is journaled, a refused one
+/// included. Only the hold's id comes from the browser.
 pub async fn policy_cancel_grant(
     id: String,
     state: &PolicyState,
-    _approver: &crate::policy::approver::ApproverKey,
+    approver: &crate::policy::approver::ApproverKey,
 ) -> Result<CancelGrantOutcome, PolicyError> {
+    use crate::policy::approver::{ApproverKey, Refusal};
     let client = ready_client(&state).await?;
     let operator = crate::console_actor::operator_or(&client.operator);
+    let confirmed = crate::console_actor::current_signature()
+        .is_some_and(|sig| sig.alg == "webauthn-es256");
+    let refusal = match approver {
+        ApproverKey::NotConfigured => None,
+        ApproverKey::Failed(reason) => Some(Refusal::KeyUnusable(reason.clone())),
+        ApproverKey::Ready(_) => (!confirmed).then_some(Refusal::NoPasskeyConfirmed),
+    };
+    if let Some(refusal) = refusal {
+        let reason = refusal.to_string();
+        let _ = journal_refused(&client, "console.cancel_grant", &id, &operator, &reason);
+        return Err(PolicyError::ApproverStatement { reason });
+    }
     let result = client.client.cancel_grant(&id).await;
     let (http_status, verify_result) = match &result {
         Ok(_) => (200, "grant cancelled".to_string()),

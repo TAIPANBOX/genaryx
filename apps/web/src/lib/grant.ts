@@ -13,8 +13,8 @@ import { fetchApprovals } from "./policy";
 import { visibleText } from "./policyExport";
 import type { Approval, Grant } from "../policyTypes";
 
-/** The same cadence the Policy view reads the list at. */
-const REFRESH_INTERVAL_MS = 20_000;
+/** How often the list is read, by the Policy view and by whoever follows a grant. */
+export const REFRESH_INTERVAL_MS = 20_000;
 
 /** Longest piece of an unknown state that is echoed back. */
 const VALUE_SHOWN = 48;
@@ -107,28 +107,66 @@ export function grantsOfList(approvals: readonly Approval[]): Map<string, Grant 
   return new Map(approvals.filter((a) => !a.pending).map((a) => [a.approval_id, a.grant ?? null]));
 }
 
+/** What can still be done about a grant: take back one that waits, or finish
+ * the record of a cancellation wardryx could not write (it reads cancelled with
+ * no time of settling, and cancelling again completes it). */
+export function takeBackOf(grant: Grant | null | undefined): "take" | "finish" | null {
+  if (grant?.delivery !== "retry") return null;
+  if (grant.state === "waiting") return "take";
+  return grant.state === "cancelled" && !grant.settled_at ? "finish" : null;
+}
+
+/** A grant the repeat applies whose one use the list says is gone: its token
+ * opens nothing, so the page has no reason to keep it. */
+export function spentByList(
+  held: { approvalId: string; grant?: Grant | null },
+  grants: ReadonlyMap<string, Grant | null>,
+): boolean {
+  return deliversByRetry(held.grant) && isSpent(grants.get(held.approvalId) ?? null);
+}
+
+/** Numbers the reads of the list: the function returned by each call says
+ * whether no newer read has been asked for since. */
+export function latestOnly(): () => () => boolean {
+  let newest = 0;
+  return () => {
+    newest += 1;
+    const mine = newest;
+    return () => mine === newest;
+  };
+}
+
 /** The list's view of the grants, for a view that does not read the list
- * itself. It reads only while there is a kept grant to follow; a failed read
- * keeps what the last one said. */
-export function useGrantStatuses(following: boolean): ReadonlyMap<string, Grant | null> {
-  const [grants, setGrants] = useState<ReadonlyMap<string, Grant | null>>(() => new Map());
+ * itself. It reads only while a kept grant can still change; `stale` says the
+ * newest read failed and the grants are what was last read. */
+export function useGrantStatuses(followed: readonly { approvalId: string; grant?: Grant | null }[]): {
+  grants: ReadonlyMap<string, Grant | null>;
+  stale: boolean;
+} {
+  const [read, setRead] = useState<{ grants: ReadonlyMap<string, Grant | null>; stale: boolean }>(() => ({
+    grants: new Map(),
+    stale: false,
+  }));
+  const following = followed.some((held) => deliversByRetry(held.grant) && !spentByList(held, read.grants));
   useEffect(() => {
     if (!following) return;
     let cancelled = false;
-    const read = async () => {
+    const begin = latestOnly();
+    const once = async () => {
+      const latest = begin();
       try {
         const approvals = await fetchApprovals();
-        if (!cancelled) setGrants(grantsOfList(approvals));
+        if (!cancelled && latest()) setRead({ grants: grantsOfList(approvals), stale: false });
       } catch {
-        // The last read stands.
+        if (!cancelled && latest()) setRead((last) => ({ grants: last.grants, stale: true }));
       }
     };
-    void read();
-    const id = window.setInterval(() => void read(), REFRESH_INTERVAL_MS);
+    void once();
+    const id = window.setInterval(() => void once(), REFRESH_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
   }, [following]);
-  return grants;
+  return read;
 }

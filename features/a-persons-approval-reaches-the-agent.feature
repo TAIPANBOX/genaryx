@@ -274,3 +274,46 @@ Feature: A person's approval in the console reaches the agent
     And the console reads it as cancelled
     But a grant already used is refused in wardryx's own words
 
+  # @test:cancelling_with_an_approver_key_needs_the_passkey_a_decision_needs
+  # @test:a_passkey_confirmed_cancel_goes_through_with_an_approver_key
+  Scenario: A grant is taken back only by what could have decided it
+    Given a console with an approver key file
+    When a session with no passkey confirmation asks to take a grant back
+    Then it is refused before wardryx is asked, and the refusal is journaled
+
+  # @test:a_waiting_grant_can_be_taken_back_from_its_panel_under_its_own_name
+  # @test:a_refused_take_back_reads_the_list_again_and_keeps_the_error_in_sight
+  # @test:a_cancellation_wardryx_could_not_record_can_still_be_finished
+  # @test:a_recorded_cancellation_offers_nothing_more_to_finish
+  Scenario: A take-back that did not go through is said and can be followed up
+    Given a grant that waits for the agent's repeat
+    When wardryx refuses to take it back
+    Then the page says why, reads the list again and keeps the reason in sight
+    And a cancellation wardryx could not record can still be finished
+
+  # @test:an_older_read_that_arrives_late_neither_wins_nor_redraws_the_token
+  # @test:a_list_read_before_the_decision_does_not_make_the_grant_unknown
+  # @test:a_token_wardryx_reads_as_spent_is_dropped_from_the_page_for_good
+  # @test:felyx_stops_reading_the_list_once_the_grant_is_spent
+  # @test:felyx_says_when_the_state_of_a_grant_could_not_be_refreshed
+  # @test:a_grant_whose_state_could_not_be_refreshed_says_so
+  Scenario: The newest word of the list stands, and a spent token leaves the page
+    Given a kept grant the view follows
+    When an older answer of the list arrives late
+    Then it changes nothing
+    And a token the list reads as spent is dropped from the view's memory
+    But a list that could not be read again is said to be what was last read
+
+  # @test:felyx_reads_only_the_known_fields_of_a_kept_grant
+  Scenario: Felyx reads nothing of a grant but the fields the console knows
+    Given a wardryx that puts something more beside the grant
+    When Felyx lists the approvals
+    Then only the known fields reach the model
+
+  # @test:a_change_of_state_is_announced_in_a_live_region_that_was_already_there
+  # @test:focus_stays_on_the_grant_when_the_list_hides_the_token_it_showed
+  Scenario: A change of a grant's state is announced and keeps the focus
+    Given a kept grant on screen
+    When the list reads it as spent
+    Then a live region says so, and the focus stays on the grant
+

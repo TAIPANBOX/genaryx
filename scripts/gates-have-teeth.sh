@@ -1490,6 +1490,11 @@ run_case "invariant 46: a kept grant's refused cancellation reads as already dec
 	"$(py 'edit("crates/connectors/src/wardryx.rs", "        if status == reqwest::StatusCode::CONFLICT {", "        if false {")')" \
 	"a_refused_cancel_says_why_in_wardryxs_words_and_is_journaled"
 
+run_case "invariant 46: a kept grant is taken back with no passkey where a decision needs one" fail \
+	"$grant_tests" \
+	"$(py 'edit("crates/api/src/policy/commands.rs", "        ApproverKey::Ready(_) => (!confirmed).then_some(Refusal::NoPasskeyConfirmed),", "        ApproverKey::Ready(_) => None,")')" \
+	"cancelling_with_an_approver_key_needs_the_passkey_a_decision_needs"
+
 run_case "invariant 46: a grant answers with no raw token" fail \
 	"$token_tests" \
 	"$(py 'edit("crates/api/src/policy/commands.rs", "            approval_token: raw_token_of(decision, &resp),", "            approval_token: None,")')" \

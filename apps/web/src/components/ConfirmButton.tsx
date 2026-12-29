@@ -34,7 +34,11 @@ export function ConfirmButton({
   disabled,
   breakGlass = false,
   breakGlassDetail,
+  about,
 }: {
+  /** What the action is about, added to each button's accessible name where a
+   * page holds several of the same action. */
+  about?: string;
   label: string;
   confirmLabel?: string;
   pendingLabel?: string;
@@ -98,6 +102,8 @@ export function ConfirmButton({
     );
   }
 
+  const named = (text: string) => (about === undefined ? undefined : `${text}: ${about}`);
+
   if (confirming) {
     return (
       <span className="inline-flex items-center gap-1.5">
@@ -105,6 +111,7 @@ export function ConfirmButton({
           type="button"
           className="badge"
           style={cssVar("tone", tone)}
+          aria-label={named(confirmLabel ?? "Confirm")}
           onClick={() => {
             setPending(true);
             void onConfirm("").finally(() => {
@@ -119,6 +126,7 @@ export function ConfirmButton({
           type="button"
           className="icon-btn"
           style={{ width: "auto", padding: "0 8px", fontSize: 11 }}
+          aria-label={named("Cancel")}
           onClick={() => setConfirming(false)}
         >
           Cancel
@@ -132,6 +140,7 @@ export function ConfirmButton({
       type="button"
       className="icon-btn"
       style={{ width: "auto", padding: "0 10px", fontSize: 11, color: tone, whiteSpace: "nowrap" }}
+      aria-label={named(label)}
       onClick={() => setConfirming(true)}
       disabled={disabled}
     >

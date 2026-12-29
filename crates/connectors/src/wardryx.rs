@@ -134,9 +134,10 @@ pub enum WardryxError {
 
     /// `409 {"error":"approval was already decided"}` - an approval may be
     /// decided exactly once (`store.go:37-39`'s `ErrAlreadyDecided`,
-    /// surfaced at `api.go:344-346`). Confirmed empirically to be the only
-    /// 409 source anywhere in Wardryx's HTTP API, so [`classify_error`]
-    /// maps every 409 here unconditionally.
+    /// surfaced at `api.go:344-346`). On every route [`classify_error`] reads,
+    /// a 409 means this, so it maps every one of them here; `cancel-grant`
+    /// answers 409 for two other reasons and
+    /// [`WardryxClient::cancel_grant`] maps its own before that.
     #[error("approval was already decided")]
     ApprovalAlreadyDecided,
 
@@ -188,9 +189,9 @@ struct ErrorEnvelope {
 /// `"policy not found"` -> falls back to [`WardryxError::Api`]), and 500 is
 /// shared between the specific `NoApprovalSecret` case and every other
 /// internal error - so both are matched on message text, not status alone.
-/// 409 and 403 each have exactly one source in the whole API (confirmed by
-/// reading every call site; see the corresponding variants' doc comments),
-/// so those map on status alone. A body that doesn't parse as
+/// 403 has one source in the whole API, and 409 has one meaning on every route
+/// that reaches this function ([`WardryxClient::cancel_grant`] reads its own
+/// 409 first), so those map on status alone. A body that doesn't parse as
 /// [`ErrorEnvelope`] at all (`message` stays `""`) always falls through to
 /// [`WardryxError::Api`] with the raw status/body, never a panic on an
 /// unexpected shape.
@@ -696,15 +697,15 @@ pub struct ApprovalDecideResponse {
     pub decision: String,
     #[serde(default)]
     pub approval_token: Option<String>,
-    #[serde(default)]
-    pub grant: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "kept_grant")]
+    pub grant: Option<KeptGrant>,
 }
 
 impl ApprovalDecideResponse {
     /// What wardryx said of the grant it kept, `None` when it kept none or is
     /// older than kept grants.
     pub fn grant(&self) -> Option<KeptGrant> {
-        KeptGrant::read(self.grant.as_ref())
+        self.grant.clone()
     }
 }
 
@@ -713,7 +714,9 @@ impl ApprovalDecideResponse {
 ///
 /// Each field is `None` when wardryx did not say it as a string, so a shape
 /// this build does not know never costs the answer or the list around it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Anything else a server puts in `grant` is dropped as it is read, so no
+/// reader of these types, Felyx's `approvals_inbox` included, ever sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct KeptGrant {
     /// `retry`: the agent's repeat of the call applies the grant.
     pub delivery: Option<String>,
@@ -738,17 +741,25 @@ impl KeptGrant {
     }
 }
 
+fn kept_grant<'de, D>(deserializer: D) -> Result<Option<KeptGrant>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(KeptGrant::read(value.as_ref()))
+}
+
 /// `POST /v1/approvals/{id}/cancel-grant`'s answer.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CancelGrantResponse {
     pub approval_id: String,
-    #[serde(default)]
-    grant: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "kept_grant")]
+    grant: Option<KeptGrant>,
 }
 
 impl CancelGrantResponse {
     pub fn grant(&self) -> Option<KeptGrant> {
-        KeptGrant::read(self.grant.as_ref())
+        self.grant.clone()
     }
 }
 
@@ -761,7 +772,7 @@ impl std::fmt::Debug for ApprovalDecideResponse {
                 "approval_token",
                 &self.approval_token.as_ref().map(|_| "<redacted>"),
             )
-            .field("grant", &self.grant())
+            .field("grant", &self.grant)
             .finish()
     }
 }
@@ -804,15 +815,19 @@ pub struct Approval {
     pub context: Option<serde_json::Map<String, serde_json::Value>>,
     /// What became of a grant wardryx kept for the repeat of its call, read
     /// through [`Approval::grant`].
-    #[serde(default)]
-    pub grant: Option<serde_json::Value>,
+    #[serde(
+        default,
+        deserialize_with = "kept_grant",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub grant: Option<KeptGrant>,
 }
 
 impl Approval {
     /// The kept grant of this approval, `None` when none was kept, its row has
     /// been purged, or wardryx is older than kept grants.
     pub fn grant(&self) -> Option<KeptGrant> {
-        KeptGrant::read(self.grant.as_ref())
+        self.grant.clone()
     }
 
     fn context_get(&self, key: &str) -> Option<&serde_json::Value> {

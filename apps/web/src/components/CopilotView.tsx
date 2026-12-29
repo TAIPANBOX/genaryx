@@ -14,7 +14,7 @@ import {
   fetchCopilotStatus,
   logProposalApproved,
 } from "../lib/copilot";
-import { grantedTokenFrom, withGranted, withoutGranted, type GrantedToken } from "../lib/approvalToken";
+import { grantedTokenFrom, withGranted, withoutDeadRaw, withoutGranted, type GrantedToken } from "../lib/approvalToken";
 import { cssVar } from "../lib/cssVars";
 import { formatUsd } from "../lib/format";
 import { describeIdentityError, rescan } from "../lib/identity";
@@ -24,7 +24,7 @@ import type { IdentityError } from "../identityTypes";
 import type { MoneyError } from "../moneyTypes";
 import type { Decision, PolicyError } from "../policyTypes";
 import { GrantedTokenList } from "./ApprovalsInbox";
-import { deliversByRetry, useGrantStatuses } from "../lib/grant";
+import { spentByList, useGrantStatuses } from "../lib/grant";
 import { ConfirmButton } from "./ConfirmButton";
 import { usePopover, PopoverHeader } from "../lib/popover";
 import { FelyxConnectCard, felyxConnectSupport } from "./FelyxConnectCard";
@@ -737,7 +737,10 @@ export function CopilotView({
   const [grantedTokens, setGrantedTokens] = useState<GrantedToken[]>([]);
   // What became of a kept grant is wardryx's list to say; this view reads it
   // only while it holds one.
-  const grants = useGrantStatuses(grantedTokens.some((g) => deliversByRetry(g.grant)));
+  const { grants, stale } = useGrantStatuses(grantedTokens);
+  useEffect(() => {
+    setGrantedTokens((list) => withoutDeadRaw(list, (held) => spentByList(held, grants)));
+  }, [grants]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const nextId = useRef(0);
@@ -966,15 +969,15 @@ export function CopilotView({
         <ResidencyBanner status={status} onConnect={openConnect} />
       </div>
 
-      {grantedTokens.length > 0 && (
-        <div className="px-5 pb-2 shrink-0 flex flex-col gap-2">
-          <GrantedTokenList
-            tokens={grantedTokens}
-            grants={grants}
-            onDismiss={(approvalId) => setGrantedTokens((list) => withoutGranted(list, approvalId))}
-          />
-        </div>
-      )}
+      {/* Mounted with nothing to show too, for the list's live region. */}
+      <div className={grantedTokens.length > 0 ? "px-5 pb-2 shrink-0 flex flex-col gap-2" : "contents"}>
+        <GrantedTokenList
+          tokens={grantedTokens}
+          grants={grants}
+          stale={stale}
+          onDismiss={(approvalId) => setGrantedTokens((list) => withoutGranted(list, approvalId))}
+        />
+      </div>
 
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto thin-scroll px-5 py-2 flex flex-col gap-3">
         {BANK_SCENARIO && <FelyxSessionsPanel />}

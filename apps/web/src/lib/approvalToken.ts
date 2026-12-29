@@ -94,3 +94,10 @@ export const ONE_USE_EITHER_WAY =
 /** The one exception to "one call", which this console cannot see from here. */
 export const SINGLE_USE_EXCEPTION =
   "One call is what wardryx does unless a box sets WARDRYX_APPROVAL_SINGLE_USE=false. Leaving this view or reloading the page drops the token, so the console asks first until it is copied.";
+
+/** Drops the raw string of every held answer `dead` names, for good. The same
+ * list comes back when there is nothing to drop. */
+export function withoutDeadRaw(list: GrantedToken[], dead: (held: GrantedToken) => boolean): GrantedToken[] {
+  if (!list.some((held) => held.raw !== "" && dead(held))) return list;
+  return list.map((held) => (dead(held) ? { ...held, raw: "" } : held));
+}
