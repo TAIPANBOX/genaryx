@@ -1,7 +1,7 @@
 # Genaryx
 
 [![ci](https://github.com/TAIPANBOX/genaryx/actions/workflows/ci.yml/badge.svg)](https://github.com/TAIPANBOX/genaryx/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-1922-brightgreen.svg)
+![tests](https://img.shields.io/badge/tests-1936-brightgreen.svg)
 [![release](https://img.shields.io/github/v/release/TAIPANBOX/genaryx)](https://github.com/TAIPANBOX/genaryx/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -54,7 +54,7 @@ already connected to every service.
 
 | | |
 |---|---|
-| **Money** | spend per run against its cap, unit budgets, and kill, cap and replay on the row ([TokenFuse](https://github.com/TAIPANBOX/tokenfuse)) |
+| **Money** | spend per run against its cap, unit budgets, what one run cost by component (tokenfuse 1.38.0 or later), and kill, cap and replay on the row ([TokenFuse](https://github.com/TAIPANBOX/tokenfuse)) |
 | **Policy** | each allow, deny and hold as it happens, and the queue of calls waiting for a person ([Wardryx](https://github.com/TAIPANBOX/wardryx)) |
 | **Identity** | which agent acts for whom, as a graph, with findings ([Idryx](https://github.com/TAIPANBOX/idryx)) |
 | **Delegation** | revoke a compromised delegation from the console ([Vouchryx](https://github.com/TAIPANBOX/vouchryx)) |

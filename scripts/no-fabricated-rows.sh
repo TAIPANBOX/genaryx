@@ -85,6 +85,25 @@ done < <(
 		done
 )
 
+# ---- 3. a run's cost is never filled in --------------------------------------
+# Invariant 59: a component, a count or an estimate the gateway did not give is
+# not drawn. The two places that could make one up are the reader of
+# `tokenfuse run-cost` and the panel that draws it, and the way to make one up is
+# a fallback to zero.
+for f in crates/connectors/src/run_cost.rs "$WEB/components/RunCostBreakdown.tsx"; do
+	if [ ! -f "$f" ]; then
+		echo "FAIL: $f is not here: the run-cost check measured nothing"
+		problems=$((problems + 1))
+		continue
+	fi
+	while IFS= read -r hit; do
+		[ -n "$hit" ] || continue
+		echo "FAIL: $f:$hit"
+		echo "      A figure the gateway did not give is absent, not zero."
+		problems=$((problems + 1))
+	done < <(grep -nE '(\?\?|\|\|)[[:space:]]*["'\'']?0|unwrap_or\(0\)|map_or\(0,|unwrap_or_default\(\)' "$f")
+done
+
 if [ "$problems" -ne 0 ]; then
 	echo
 	echo "A panel that invents a plausible number has broken the only promise"
@@ -92,4 +111,4 @@ if [ "$problems" -ne 0 ]; then
 	exit 1
 fi
 
-echo "OK: fixture rows reach no panel and no failure path."
+echo "OK: fixture rows reach no panel and no failure path, and a run's cost is never filled in."

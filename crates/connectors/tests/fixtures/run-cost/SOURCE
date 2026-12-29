@@ -1,0 +1,4 @@
+Byte-for-byte copy of TAIPANBOX/tokenfuse contracts/fixtures/run-cost/ at tag v1.38.0,
+commit 2e636a885f2b8354e4aa116c2fc359b9fe542efa. The hashes are SHA256SUMS in this folder;
+README.md and SHA256SUMS are upstream's own. Do not edit these files here; copy them again
+from a newer tag and update this line.

@@ -149,6 +149,7 @@ Which invariants are held only in part, and how that was found: `docs/invariants
 - 43 The loop is scored against incidents whose cause is known, on three questions, and a cause is judged on what the answer names.
 - 44 A remedy is a typed value that is checked, proved where a proof exists, and routed to a person, and nothing here applies it.
 - 56 A saved evidence file is VERIFIED only against a key the operator named.
+- 59 A run's cost shows an estimate as an estimate, and never draws a component the gateway did not give.
 - 57 A tool the console runs has an end, and the console runs a bounded number of them.
 
 ### Assure tabs: notifications, keys, record

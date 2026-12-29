@@ -281,6 +281,16 @@ run_case "no-fabricated-rows: a panel imports the fixture stream" fail \
 	"$(py 'edit("apps/web/src/admissionTypes.ts", "export ", "import { events } from \"./lib/mockData\";\nexport const _teeth = events;\n\nexport ")')" \
 	"imports fixture rows from mockData"
 
+# invariant 59: a run's cost is never filled in.
+run_case "no-fabricated-rows: the panel draws a missing figure as zero" fail \
+	'./scripts/no-fabricated-rows.sh' \
+	"$(py 'edit("apps/web/src/components/RunCostBreakdown.tsx", "return <Ready cost={reply.cost} />;", "return <Ready cost={reply.cost ?? 0} />;")')" \
+	"A figure the gateway did not give is absent, not zero."
+run_case "no-fabricated-rows: the reader of run-cost fills a missing count" fail \
+	'./scripts/no-fabricated-rows.sh' \
+	"$(py 'edit("crates/connectors/src/run_cost.rs", "new_tokens_est: e.new_tokens_est,", "new_tokens_est: e.new_tokens_est.or(Some(e.new_tokens_est.unwrap_or(0))),")')" \
+	"A figure the gateway did not give is absent, not zero."
+
 # invariants 5 and 6: web only, and no purchase surface. Both were executed
 # once and both grow back one convenience at a time.
 run_case "web-only-and-unpriced: a desktop shell dependency returns" fail \

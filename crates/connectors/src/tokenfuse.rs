@@ -53,6 +53,7 @@
 //! this client reads as legitimately zero rows, not an error.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -61,6 +62,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::bounded::{self, RunError, Stopped};
+use crate::run_cost::{RunCost, RunCostError, has_run_cost, parse_run_cost, shown};
 use crate::slots::{Slot, Slots};
 
 /// How long one `tokenfuse` run may take.
@@ -70,6 +72,13 @@ const TOKENFUSE_TIMEOUT: Duration = Duration::from_secs(300);
 /// exports of the evidence packs, so they cannot leave a pack without its cost.
 static READ_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
 static EXPORT_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(4));
+/// The Money panel's reads of one run's cost, which any viewer may ask for,
+/// count apart from the two above.
+static RUN_COST_SLOTS: LazyLock<Slots> = LazyLock::new(|| Slots::new(2));
+
+/// How long `--version` may take, and then `run-cost`, which reads the trace.
+const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+const RUN_COST_TIMEOUT: Duration = Duration::from_secs(60);
 
 // ---- error -----------------------------------------------------------------
 
@@ -235,6 +244,7 @@ pub struct TokenfuseClient {
     timeout: Duration,
     reads: Slots,
     exports: Slots,
+    run_costs: Slots,
 }
 
 impl TokenfuseClient {
@@ -245,6 +255,7 @@ impl TokenfuseClient {
             timeout: TOKENFUSE_TIMEOUT,
             reads: READ_SLOTS.clone(),
             exports: EXPORT_SLOTS.clone(),
+            run_costs: RUN_COST_SLOTS.clone(),
         }
     }
 
@@ -252,6 +263,13 @@ impl TokenfuseClient {
     #[must_use]
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// The same client with its own places for `run-cost`.
+    #[must_use]
+    pub fn with_run_cost_slots(mut self, slots: Slots) -> Self {
+        self.run_costs = slots;
         self
     }
 
@@ -317,6 +335,78 @@ impl TokenfuseClient {
         });
         let _ = std::fs::remove_file(&out_path);
         bytes
+    }
+
+    /// What `run_id` cost, from `tokenfuse run-cost` over `traces_dir`
+    /// (invariant 59).
+    ///
+    /// A gateway older than 1.38.0 has no such subcommand and STARTS A GATEWAY
+    /// when given one it does not know, so the version is asked for first and
+    /// `run-cost` is run only on an answer that has it. Both children are
+    /// bounded in time and output and killed at the limit, and each gets an
+    /// empty environment but `PATH`, the price book, and a listen address that
+    /// binds no port in use should a program start serving anyway. The run id is
+    /// an argument of its own, never part of a shell line.
+    pub fn run_cost(
+        &self,
+        traces_dir: &Path,
+        run_id: &str,
+        price_book: Option<&Path>,
+    ) -> Result<RunCost, RunCostError> {
+        if run_id.is_empty() {
+            return Err(RunCostError::EmptyRun);
+        }
+        let probe = self.run_cost_child(
+            &[OsStr::new("--version")],
+            None,
+            self.timeout.min(VERSION_TIMEOUT),
+        )?;
+        if !probe.0.status.success() {
+            return Err(RunCostError::Unsupported {
+                found: "a program that did not answer --version".to_string(),
+            });
+        }
+        has_run_cost(&String::from_utf8_lossy(&probe.0.stdout))?;
+        drop(probe);
+
+        let args = [
+            OsStr::new("run-cost"),
+            OsStr::new("--traces"),
+            traces_dir.as_os_str(),
+            OsStr::new("--run"),
+            OsStr::new(run_id),
+            OsStr::new("--json"),
+        ];
+        let (output, _slot) =
+            self.run_cost_child(&args, price_book, self.timeout.min(RUN_COST_TIMEOUT))?;
+        if !output.status.success() {
+            let stderr = shown(&String::from_utf8_lossy(&output.stderr));
+            if stderr.starts_with("run-cost error: no calls of run ") {
+                return Err(RunCostError::NotInTrace);
+            }
+            return Err(RunCostError::Failed {
+                code: output.status.code().unwrap_or(-1),
+                stderr,
+            });
+        }
+        parse_run_cost(&output.stdout, run_id)
+    }
+
+    fn run_cost_child(
+        &self,
+        args: &[&OsStr],
+        price_book: Option<&Path>,
+        limit: Duration,
+    ) -> Result<(std::process::Output, Slot), TokenfuseError> {
+        let mut cmd = std::process::Command::new(&self.bin);
+        cmd.args(args)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("TOKENFUSE_ADDR", "127.0.0.1:0");
+        if let Some(book) = price_book {
+            cmd.env("TOKENFUSE_PRICE_BOOK", book);
+        }
+        bounded::output(&mut cmd, limit, &self.run_costs).map_err(|e| self.run_error(e))
     }
 
     /// `tokenfuse savings` (env `TOKENFUSE_DATA_DIR=<traces_dir>`, no CLI
@@ -406,13 +496,17 @@ impl TokenfuseClient {
         cmd: &mut std::process::Command,
         slots: &Slots,
     ) -> Result<(std::process::Output, Slot), TokenfuseError> {
-        bounded::output(cmd, self.timeout, slots).map_err(|e| match e {
+        bounded::output(cmd, self.timeout, slots).map_err(|e| self.run_error(e))
+    }
+
+    fn run_error(&self, e: RunError) -> TokenfuseError {
+        match e {
             RunError::Stopped(why) => TokenfuseError::Stopped(why),
             RunError::Io(source) => TokenfuseError::Spawn {
                 bin: self.bin.display().to_string(),
                 source,
             },
-        })
+        }
     }
 }
 

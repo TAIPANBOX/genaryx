@@ -1006,6 +1006,21 @@ pub async fn dispatch(ctx: &Arc<Ctx>, name: &str, args: Value) -> Result<Respons
         "money_gateways" => Ok(reply(
             genaryx_api::money::gateways::money_gateways(&ctx.money).await,
         )),
+        // One run's cost by component, from the gateway's call trace on this
+        // box (invariant 59). Not a money-plane read, so there is no Cloud
+        // state to wait for; every way of having no figures is in the answer.
+        "money_run_cost" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                run_id: String,
+            }
+            let a: A = decode(args)?;
+            let config = genaryx_api::money::run_cost::RunCostConfig::from_env();
+            Ok(ok(genaryx_api::money::run_cost::money_run_cost(
+                config, a.run_id,
+            )
+            .await))
+        }
         "money_units" => Ok(reply(
             genaryx_api::money::units::money_units(&ctx.money).await,
         )),
@@ -2117,6 +2132,7 @@ mod tests {
             "money_ack_incident",
             "money_close_retained",
             "money_kill_run",
+            "money_run_cost",
             "agent_block",
             "unit_block",
             "user_block",
@@ -2181,6 +2197,14 @@ mod tests {
             assert_eq!(a.status, StatusCode::BAD_REQUEST, "{name}: {}", a.body);
             assert_eq!(a.body["error"], "bad arguments", "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_run_cost_read_is_a_200_that_names_its_state() {
+        let ctx = pending_ctx();
+        let a = run(&ctx, "money_run_cost", json!({ "run_id": "run-1" })).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        assert!(a.body["state"].is_string(), "{}", a.body);
     }
 
     #[tokio::test]

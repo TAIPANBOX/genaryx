@@ -127,6 +127,9 @@ const COMMANDS: &[Gate] = &[
     // What Trailryx sealed, and verifying it on request: reads.
     gate("record_status", Role::Viewer, false),
     gate("record_verify", Role::Viewer, false),
+    // What one run cost by component: `tokenfuse run-cost` over the gateway's
+    // trace, a read (invariant 59).
+    gate("money_run_cost", Role::Viewer, false),
     gate("money_status", Role::Viewer, false),
     gate("onboard_status", Role::Viewer, false),
     gate("policy_list_approvals", Role::Viewer, false),

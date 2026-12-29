@@ -201,6 +201,14 @@ In the order it was built, each with its date and the invariant in [CLAUDE.md](.
   console's chain with who made it and what the gateway answered. Felyx
   cannot sign. Verified against a stub gateway and the token test vector
   shared with TokenFuse.
+- **A run opens into its cost by component (invariant 59).** "Cost" on a row of
+  the runs table reads `tokenfuse run-cost --json` over the gateway's call trace
+  (`money_run_cost`): input, cache reads and writes, output, unmetered calls and
+  guardrail charges, and beside them the gateway's estimate of what tool results
+  took, labelled "estimate" and in no total, with new and resent tokens by step.
+  It needs `TOKENFUSE_DATA_DIR`, a `tokenfuse` 1.38.0 or later on `PATH`, and the
+  gateway's `TOKENFUSE_PRICE_BOOK` when it runs with one. Compute and memory are
+  not in it.
 - **Money runs table reads the Cloud's budgets (2026-10-05, invariant 17).**
   The table takes each run's budget from the Cloud's `GET /v1/budgets`, not
   from `alerts`, which lists a run only once it is near or over its limit, so

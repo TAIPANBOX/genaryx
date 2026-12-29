@@ -1097,6 +1097,75 @@ function mockDriftAgentRunHistory() {
   }));
 }
 
+/** `money_run_cost`: the preview's split of one of its own runs, so the panel
+ * can be seen without a box. Made from the run's own spend in integer
+ * microdollars, so the parts add up to the row they open (invariant 59). */
+function mockRunCost(runId: string) {
+  const run = mockRuns().find((x) => x.run_id === runId);
+  if (!run) return { state: "not_in_trace" };
+  const usd = (m: number) => `${Math.floor(m / 1_000_000)}.${String(m % 1_000_000).padStart(6, "0")}`;
+  const total = Math.round(run.spent_usd * 1_000_000);
+  const share = (percent: number) => Math.floor((total * percent) / 100);
+  const read = share(12);
+  const write = share(9);
+  const output = share(34);
+  const input = total - read - write - output;
+  const first = share(20);
+  const second = share(35);
+  const calls = Math.max(3, run.calls);
+  // Tool results as a third of the input, so the estimate fits the lines above.
+  const tokensIn = Math.floor(input / 3);
+  const tools = Math.floor(tokensIn / 3);
+  const resent = Math.floor(tools / 3);
+  const fresh = tools - resent;
+  const fresh1 = Math.floor(fresh / 5);
+  const fresh2 = Math.floor(fresh / 2);
+  const resent2 = Math.floor(resent / 3);
+  return {
+    state: "ready",
+    cost: {
+      run_id: runId,
+      cost_usd: usd(total),
+      calls,
+      sent_calls: calls,
+      cache_hits: 0,
+      blocked_calls: 0,
+      other_calls: 0,
+      guardrail_charges: 0,
+      fallback_priced_calls: 0,
+      price_row_missing_calls: 0,
+      models: [],
+      components: [
+        { key: "input", cost_usd: usd(input), tokens: tokensIn },
+        { key: "cache_read", cost_usd: usd(read), tokens: Math.floor(read * 3) },
+        { key: "cache_write_5m", cost_usd: usd(write), tokens: Math.floor(write / 4) },
+        { key: "output", cost_usd: usd(output), tokens: Math.floor(output / 15) },
+      ],
+      tool_results_estimate: {
+        cost_usd_est: usd(Math.floor(input / 3)),
+        tokens_est: tools,
+        new_tokens_est: fresh,
+        resent_tokens_est: resent,
+        results: 7,
+        sent_calls: calls,
+        measured_calls: calls,
+        priced_calls: calls,
+      },
+      steps: [
+        { step: 1, cost_usd: usd(first), sent_calls: 1, new_tokens_est: fresh1, resent_tokens_est: 0 },
+        { step: 2, cost_usd: usd(second), sent_calls: 1, new_tokens_est: fresh2, resent_tokens_est: resent2 },
+        {
+          step: 3,
+          cost_usd: usd(total - first - second),
+          sent_calls: 1,
+          new_tokens_est: fresh - fresh1 - fresh2,
+          resent_tokens_est: resent - resent2,
+        },
+      ],
+    },
+  };
+}
+
 function mockRuns() {
   if (BANK) return bankRuns();
   return [...FLEET.map(runFor), ...mockDriftAgentRunHistory(), ...mockFallbackRun()];
@@ -4390,6 +4459,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
 
     case "money_overview": return r(mockOverview());
     case "money_runs": return r(mockRuns());
+    case "money_run_cost": return r(mockRunCost(String(args?.run_id ?? "")));
     // Spend for a PERIOD, summed from the same seeded year the Statistics
     // counts read, so the two cannot disagree. The preview stands in for a
     // current Cloud; `null` is the older-Cloud path and the console labels it

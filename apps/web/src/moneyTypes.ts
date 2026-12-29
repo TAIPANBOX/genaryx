@@ -243,3 +243,62 @@ export interface MutationOutcome {
   bus_recorded: boolean;
   bus_error: string | null;
 }
+
+/** Mirrors `genaryx_connectors::CostComponent`: one component of a run's cost,
+ * as the gateway gave it. `cost_usd` is decimal text with six places, made from
+ * integer microdollars; `tokens` is `null` where the gateway counts none. */
+export interface RunCostComponent {
+  key: string;
+  cost_usd: string;
+  tokens: number | null;
+}
+
+/** Mirrors `genaryx_connectors::ToolResultsEstimate`. An estimate, already
+ * inside the input components: it is never added to a cost. `null` is unknown,
+ * `0` is measured. */
+export interface RunCostEstimate {
+  cost_usd_est: string | null;
+  tokens_est: number | null;
+  new_tokens_est: number | null;
+  resent_tokens_est: number | null;
+  results: number | null;
+  sent_calls: number;
+  measured_calls: number;
+  priced_calls: number;
+}
+
+/** Mirrors `genaryx_connectors::RunCostStep`. */
+export interface RunCostStep {
+  step: number;
+  cost_usd: string;
+  sent_calls: number;
+  new_tokens_est: number | null;
+  resent_tokens_est: number | null;
+}
+
+/** Mirrors `genaryx_connectors::RunCost`. */
+export interface RunCost {
+  run_id: string;
+  cost_usd: string;
+  calls: number;
+  sent_calls: number;
+  cache_hits: number;
+  blocked_calls: number;
+  other_calls: number;
+  guardrail_charges: number;
+  fallback_priced_calls: number;
+  price_row_missing_calls: number;
+  models: string[];
+  components: RunCostComponent[];
+  tool_results_estimate: RunCostEstimate | null;
+  steps: RunCostStep[];
+}
+
+/** Mirrors `money::run_cost::RunCostReply` (`#[serde(tag = "state")]`). */
+export type RunCostReply =
+  | { state: "ready"; cost: RunCost }
+  | { state: "unsupported"; found: string; needs: string }
+  | { state: "not_configured"; missing: string }
+  | { state: "not_in_trace" }
+  | { state: "busy" }
+  | { state: "unavailable"; detail: string };

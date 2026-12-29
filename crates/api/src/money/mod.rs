@@ -23,6 +23,7 @@ pub mod commands;
 pub mod env;
 pub mod gateways;
 pub mod retained;
+pub mod run_cost;
 pub mod state;
 pub mod units;
 

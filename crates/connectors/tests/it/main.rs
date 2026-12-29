@@ -24,6 +24,7 @@ mod idryx_agent_bom_test;
 mod killer_demo_test;
 mod live_shapes_test;
 mod loopback;
+mod run_cost_test;
 mod stand_in;
 mod stand_in_cli_test;
 mod uapi_tls_pinning;

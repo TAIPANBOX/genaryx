@@ -1,3 +1,4 @@
+import { Fragment, useState } from "react";
 import { formatUsd } from "../lib/format";
 import { agentShortName } from "../lib/dashData";
 import type { Run } from "../moneyTypes";
@@ -22,6 +23,7 @@ import {
 import { BudgetEditor } from "./BudgetEditor";
 import { ConfirmButton } from "./ConfirmButton";
 import { FuseBar } from "./FuseBar";
+import { RunCostBreakdown } from "./RunCostBreakdown";
 
 /** The floor under the run/agent/model column.
  *
@@ -89,6 +91,15 @@ export function RunsBoard({
   onOpenAgentAt: (agentId: string, rect: DOMRect) => void;
   onReplayRun: (runId: string) => void;
 }) {
+  /** The runs whose cost is open (invariant 59), by run id so a refresh of the
+   * list keeps them open. */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggleCost = (runId: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(runId)) next.add(runId);
+      return next;
+    });
   if (runs.length === 0) {
     return (
       <div className="mono" style={{ fontSize: 12, color: "var(--faint)", padding: "24px 20px" }}>
@@ -156,11 +167,12 @@ export function RunsBoard({
                 : "live";
         const signals = runSignals(r);
         const refusedCount = refusedCountLabel(r);
+        const costOpen = opened.has(r.run_id);
         return (
+          <Fragment key={r.run_id}>
           <div
             className="d-tr"
             style={{ gridTemplateColumns: COLS, cursor: r.agent_id ? "pointer" : undefined }}
-            key={r.run_id}
             role={r.agent_id ? "button" : undefined}
             tabIndex={r.agent_id ? 0 : undefined}
             onClick={r.agent_id ? (e) => onOpenAgentAt(r.agent_id, e.currentTarget.getBoundingClientRect()) : undefined}
@@ -179,6 +191,20 @@ export function RunsBoard({
               <div className="rid" title={r.run_id}>
                 {r.run_id}
               </div>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: "auto", padding: "0 7px", fontSize: 10.5 }}
+                aria-expanded={costOpen}
+                title={`What run ${r.run_id} cost, by component`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleCost(r.run_id);
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                {costOpen ? "Hide cost" : "Cost"}
+              </button>
               {r.agent_id ? (
                 <span className="rag" title={r.agent_id}>
                   {agentShortName(r.agent_id)}
@@ -280,6 +306,8 @@ export function RunsBoard({
               )}
             </div>
           </div>
+          {costOpen && <RunCostBreakdown runId={r.run_id} />}
+          </Fragment>
         );
       })}
       </div>
