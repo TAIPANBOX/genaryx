@@ -158,8 +158,7 @@ pub use verdryx::{
 pub use wardryx::{
     Approval, ApprovalDecideResponse, ApprovalPreview, ApprovalTokenClaims, ApprovalVerdict,
     CancelGrantResponse, DecideRequest, DecideResponse, HeldPreview, HeldToolCall, KeptGrant,
-    PREVIEW_SEALED, Policy, PolicyRecord,
-    WardryxClient, WardryxError, WardryxStatus,
+    PREVIEW_SEALED, Policy, PolicyRecord, WardryxClient, WardryxError, WardryxStatus,
 };
 pub use wg::{WgConfig, WgError, WgInterfaceAddr, WgKeypair, WgPeer, WgTunnel};
 pub use wg_uapi::{

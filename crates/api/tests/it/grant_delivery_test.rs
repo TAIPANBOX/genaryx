@@ -125,7 +125,10 @@ async fn the_queue_carries_every_grant_state_and_never_a_token() {
         assert_eq!(rows[i]["grant"]["delivery"], json!("retry"), "row {i}");
     }
     assert_eq!(rows[2]["grant"]["settled_by"], json!("key:ab12"));
-    assert_eq!(rows[2]["grant"]["settled_at"], json!("2026-12-29T12:01:00Z"));
+    assert_eq!(
+        rows[2]["grant"]["settled_at"],
+        json!("2026-12-29T12:01:00Z")
+    );
     assert!(!rows.to_string().contains(RAW), "{rows}");
 }
 
@@ -146,7 +149,11 @@ async fn an_older_wardryx_or_a_grant_that_cannot_be_read_says_nothing_and_costs_
     for i in 0..4 {
         assert!(rows[i]["grant"].is_null(), "row {i}: {}", rows[i]["grant"]);
     }
-    assert!(rows[4]["grant"]["delivery"].is_null(), "{}", rows[4]["grant"]);
+    assert!(
+        rows[4]["grant"]["delivery"].is_null(),
+        "{}",
+        rows[4]["grant"]
+    );
     assert!(rows[4]["grant"]["state"].is_null(), "{}", rows[4]["grant"]);
 }
 
