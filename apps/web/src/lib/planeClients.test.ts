@@ -129,6 +129,7 @@ const ROUTES: Route[] = [
   ["identities", () => identity.fetchIdentities(), "plain", "identity_list_identities", undefined],
   ["identity alerts", () => identity.fetchAlerts(), "plain", "identity_list_alerts", undefined],
   ["remediations", () => identity.fetchRemediations(), "plain", "identity_list_remediations", undefined],
+  ["risk levels", () => identity.fetchRisk(), "plain", "identity_risk", undefined],
   ["rescan", () => identity.rescan(), "plain", "identity_rescan", undefined],
   ["memory stats, agent", () => memory.fetchStats("agent://a/b"), "plain", "memory_stats", { agent_id: "agent://a/b" }],
   ["memory stats, all", () => memory.fetchStats(" "), "plain", "memory_stats", { agent_id: null }],

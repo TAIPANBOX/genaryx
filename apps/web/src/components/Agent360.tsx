@@ -15,6 +15,8 @@ import { describeIdentityError, fetchAlerts, fetchIdentities } from "../lib/iden
 import { isQualityDriftEvent } from "../lib/incidents";
 import { describeMoneyError, fetchRuns, killRun } from "../lib/money";
 import { liftAgent, revokeDelegation, stopAgent } from "../lib/delegation";
+import { RISK_LOADING, readRisk, type RiskRead } from "../lib/riskLevel";
+import { RiskLevelBlock } from "./RiskLevelBlock";
 import { identityTypeLabel, sourceLabel } from "../lib/delegationChains";
 import {
   FreezeToggleButton,
@@ -29,7 +31,7 @@ import { useLifecycleBlocks } from "../lib/lifecycleBlocks";
 import { useConsoleStateVersion } from "../lib/consoleState";
 import { blockAgent } from "../lib/agentActions";
 import { describePolicyError, fetchApprovals, fetchPolicies } from "../lib/policy";
-import { effectiveOverlay, matchedPolicies, mcpReachForAgent, mcpServerIdentities, permissionRollup, shadowServerIds } from "../lib/access";
+import { effectiveOverlay, isAgentIdentity, matchedPolicies, mcpReachForAgent, mcpServerIdentities, permissionRollup, shadowServerIds } from "../lib/access";
 import { useIdentityStatus } from "../lib/useIdentityStatus";
 import { useMoneyStatus } from "../lib/useMoneyStatus";
 import { usePolicyStatus } from "../lib/usePolicyStatus";
@@ -503,6 +505,26 @@ export function Agent360({
     };
   }, [identityReady, agentId]);
 
+  // ---- Risk level: idryx's own, read apart so that a box without it keeps
+  // everything above (invariant 61). ----
+  const [risk, setRisk] = useState<RiskRead>(RISK_LOADING);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!identityReady) return;
+    let cancelled = false;
+    setRisk(RISK_LOADING);
+    void readRisk().then((r) => {
+      if (!cancelled) setRisk(r);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [identityReady, agentId]);
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   // ---- Money: this agent's runs, out of the already-wired `money_runs`. ----
   const moneyStatus = useMoneyStatus();
   const moneyReady = moneyStatus?.state === "ready";
@@ -889,6 +911,21 @@ export function Agent360({
             )}
             <OpenPanelButton label="Open Identity panel" onClick={() => onNavigate("identity")} />
           </div>
+        )}
+      </section>
+
+      {/* ---- Risk level (invariant 61) ---- */}
+      <section className="flex flex-col gap-2">
+        <SectionHeader title="Risk level" />
+        {identityReady ? (
+          // An id idryx lists as a person or a server has no level to miss.
+          <RiskLevelBlock who={{ id: agentId, agent: !identity || isAgentIdentity(identity) }} read={risk} nowMs={nowMs} />
+        ) : (
+          <PlaneNote>
+            {!identityStatus || identityStatus.state === "bootstrapping"
+              ? "connecting to the identity plane..."
+              : "identity plane not connected: no risk level was read."}
+          </PlaneNote>
         )}
       </section>
 

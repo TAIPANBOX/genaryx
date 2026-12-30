@@ -26,6 +26,7 @@ import type { IdentityStatus, IdryxIdentity, IdryxRecommendation, IdryxRemediati
 import { isAgentIdentity, type AccessRow } from "./access";
 import type { CredentialsStatus, GatewayKeyEntry, GatewayKeysReport } from "./credentials";
 import { delegationText } from "./delegationChains";
+import { bounded, riskAge, riskCells, riskFailure, type RiskCells, type RiskRead } from "./riskLevel";
 import { deriveKeyStatus, keyStatusRank, maxLastSeenMillis, totalCalls } from "./credentials";
 
 /** One column of an export, in the shape `lib/download.ts::toCsv` takes. */
@@ -123,7 +124,7 @@ const SPLIT_WINDOW_CAVEAT =
 
 // ------------------------------------------------------------- identities --
 
-export interface IdentityExportRow {
+export interface IdentityExportRow extends RiskCells {
   id: string;
   type: string;
   agent: boolean;
@@ -175,6 +176,14 @@ export const IDENTITY_COLUMNS: ExportColumn<IdentityExportRow>[] = [
   { key: "rotation_explanation", header: "rotation_explanation" },
   { key: "rotation_code", header: "rotation_code" },
   { key: "rotation_created_at", header: "rotation_created_at" },
+  { key: "risk_level", header: "risk_level" },
+  { key: "risk_at_least", header: "risk_at_least" },
+  { key: "risk_reasons", header: "risk_reasons" },
+  { key: "risk_compound", header: "risk_compound" },
+  { key: "risk_not_read", header: "risk_not_read" },
+  { key: "risk_not_observed", header: "risk_not_observed" },
+  { key: "risk_declared_out", header: "risk_declared_out" },
+  { key: "risk_computed_at", header: "risk_computed_at" },
 ];
 
 /** A suggestion's four fields, flattened under one prefix. `null` throughout
@@ -195,7 +204,7 @@ function suggestion(r: IdryxRemediation | null): {
   };
 }
 
-export function identityExportRows(identities: readonly IdryxIdentity[]): IdentityExportRow[] {
+export function identityExportRows(identities: readonly IdryxIdentity[], risk: RiskRead): IdentityExportRow[] {
   return identities.map((i) => {
     const rem = suggestion(i.remediation);
     const rot = suggestion(i.rotation);
@@ -226,12 +235,21 @@ export function identityExportRows(identities: readonly IdryxIdentity[]): Identi
       rotation_explanation: rot.explanation,
       rotation_code: rot.code,
       rotation_created_at: rot.created_at,
+      ...riskCells({ id: i.id, agent: isAgentIdentity(i) }, risk),
     };
   });
 }
 
+/** When the levels were computed, or why the file has none. */
+function riskWindow(risk: RiskRead, takenAt: string): string {
+  if (risk.state === "loading") return "risk levels: not read yet when this file was saved";
+  if (risk.state === "failed") return `risk levels: none. ${riskFailure(risk)}`;
+  const { text, stale } = riskAge(risk.report.computed_at, Date.parse(takenAt));
+  return `risk levels: computed by idryx at ${bounded(risk.report.computed_at)}, ${text} when this file was saved${stale ? ": stale, read them again before relying on them" : ""}`;
+}
+
 export function identityExportMeta(
-  input: SnapshotMetaInput & { identities: readonly IdryxIdentity[] },
+  input: SnapshotMetaInput & { identities: readonly IdryxIdentity[]; risk: RiskRead },
 ): ExportMeta {
   const anyUsage = input.identities.some((i) => i.permissions.some((p) => p.used));
   const anySuggestion = input.identities.some((i) => i.remediation !== null || i.rotation !== null);
@@ -239,13 +257,17 @@ export function identityExportMeta(
     subject: "Genaryx identities (idryx snapshot)",
     environment: input.environment,
     takenAt: input.takenAt,
-    windows: [`identities: the idryx REST snapshot read at ${at(input.snapshotAt)}`],
+    windows: [
+      `identities: the idryx REST snapshot read at ${at(input.snapshotAt)}`,
+      riskWindow(input.risk, input.takenAt),
+    ],
     caveats: [
       "Every identity in the snapshot. The type filter chips in the console narrow what is on screen, never this file.",
       SNAPSHOT_CAVEAT,
       "created, last_used and runtime are empty when idryx recorded no value. An empty last_used is not the same as never used: idryx simply has no timestamp for it.",
       "agent is true when some source calls the identity an agent, whatever its type.",
       "on_behalf_of holds one entry per delegation chain, root first, with the source that gave it in brackets. Principals joined by commas are in no known order.",
+      'risk_level is the level idryx gives an agent, never one this console worked out. "not reported" is an agent idryx gives no level, "not read" a level that did not arrive, and neither is an all-clear. It is empty for what is not an agent. risk_at_least true makes the level a lower bound.',
       "events and alerts are counts idryx computed over its own snapshot, not the objects behind them.",
       anyUsage
         ? "permissions_used counts the permissions idryx observed in use. A permission missing from that count was not observed, which is a weaker statement than unnecessary."

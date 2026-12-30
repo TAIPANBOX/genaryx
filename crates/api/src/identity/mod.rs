@@ -32,8 +32,8 @@
 //! (best-effort) the `idryx` binary + events files
 //! [`commands::identity_rescan`] needs. [`commands`] are the
 //! commands the Identity frontend calls: `identity_status` plus
-//! three typed reads (`identity_list_identities`/`identity_list_alerts`/
-//! `identity_list_remediations`, every one returning a
+//! four typed reads (`identity_list_identities`/`identity_list_alerts`/
+//! `identity_list_remediations`/`identity_risk`, every one returning a
 //! `genaryx_connectors::Idryx*` DTO directly - it already derives
 //! `Serialize`, unlike Wardryx's connector types, so no UI-facing mirror
 //! struct is needed) plus `identity_rescan`.

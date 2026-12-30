@@ -1,7 +1,7 @@
 # Genaryx
 
 [![ci](https://github.com/TAIPANBOX/genaryx/actions/workflows/ci.yml/badge.svg)](https://github.com/TAIPANBOX/genaryx/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-1940-brightgreen.svg)
+![tests](https://img.shields.io/badge/tests-1952-brightgreen.svg)
 [![release](https://img.shields.io/github/v/release/TAIPANBOX/genaryx)](https://github.com/TAIPANBOX/genaryx/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -38,7 +38,7 @@ the event bus tab plays an invented feed and says so.
 
 ```sh
 docker run -d --name genaryx -p 127.0.0.1:7420:7420 -v genaryx:/var/lib/stack \
-  ghcr.io/taipanbox/genaryx:v0.1.0
+  ghcr.io/taipanbox/genaryx:v0.3.0
 echo 'a-long-passphrase' | docker exec -i genaryx genaryx-web set-password --username ops
 ```
 
@@ -56,7 +56,7 @@ already connected to every service.
 |---|---|
 | **Money** | spend per run against its cap, unit budgets, what one run cost by component (tokenfuse 1.38.0 or later), and kill, cap and replay on the row ([TokenFuse](https://github.com/TAIPANBOX/tokenfuse)) |
 | **Policy** | each allow, deny and hold as it happens, and the queue of calls waiting for a person ([Wardryx](https://github.com/TAIPANBOX/wardryx)) |
-| **Identity** | which agent acts for whom, as a graph, with findings ([Idryx](https://github.com/TAIPANBOX/idryx)) |
+| **Identity** | which agent acts for whom, as a graph, with findings and the risk level of each agent ([Idryx](https://github.com/TAIPANBOX/idryx)) |
 | **Delegation** | revoke a compromised delegation from the console ([Vouchryx](https://github.com/TAIPANBOX/vouchryx)) |
 | **Incidents** | one incident with its cause, its case file and a remedy checked before it is applied |
 | **Quality, drills, memory** | cost per outcome ([Verdryx](https://github.com/TAIPANBOX/verdryx)), rehearsed attacks ([Mockryx](https://github.com/TAIPANBOX/mockryx)), agent memory ([Engram](https://github.com/TAIPANBOX/engram)) |

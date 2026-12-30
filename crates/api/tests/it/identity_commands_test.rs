@@ -162,8 +162,7 @@ async fn an_unreachable_or_unreadable_idryx_is_an_error_and_not_no_risk() {
 
 #[tokio::test]
 async fn the_level_reaches_the_page_as_idryx_gave_it() {
-    let (base, _log) =
-        spawn_recording_cloud(vec![("/api/risk", "200 OK", RISK.to_string())]);
+    let (base, _log) = spawn_recording_cloud(vec![("/api/risk", "200 OK", RISK.to_string())]);
     let report = identity_risk(&identity_at(&base, None).await)
         .await
         .expect("risk");

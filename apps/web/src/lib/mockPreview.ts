@@ -45,6 +45,7 @@ import { shortAgentLabel } from "./graph";
 import { filedUnder, isKeySubject } from "./attribution";
 import { sha256Hex } from "./sha256";
 import type { CaseFact, CaseFile, CaseLine, CasePlane, CaseSection } from "../caseTypes";
+import type { IdryxRiskReason, IdryxRiskReport } from "../identityTypes";
 import * as bank from "../demo/meridianBank";
 
 export const MOCK = import.meta.env.VITE_GENARYX_MOCK === "1";
@@ -2778,6 +2779,81 @@ function mockAlerts() {
   return out;
 }
 
+/** The class idryx gives each detector the preview's alerts name, and its
+ * window in days where a finding of it ends (idryx `internal/risk/classes.go`). */
+const DEMO_DETECTORS: Record<string, [string, number?]> = {
+  runaway_agent: ["behaviour", 30],
+  tainted_agent: ["behaviour", 30],
+  data_exfiltration: ["behaviour", 1],
+  unmanaged_egress: ["behaviour"],
+  behavior_anomaly: ["behaviour"],
+  shared_credential: ["behaviour"],
+  excessive_agency: ["reach"],
+  over_privileged_nhi: ["reach"],
+  least_privilege: ["reach"],
+  privilege_escalation: ["reach"],
+  attestation_missing: ["binding"],
+  bom_incomplete: ["binding"],
+  orphaned_nhi: ["binding"],
+  stale_nhi: ["binding"],
+  mcp_drift: ["supply", 30],
+  shadow_mcp: ["supply"],
+  agent_shadow_tool: ["supply"],
+};
+
+/** What this preview's idryx would answer on `/api/risk` about the alerts it
+ * already shows, in the shape of `idryx.risk/v1`. A few agents have no flow on
+ * record, so that the preview shows `unknown` and a lower bound as well. */
+function mockRisk(): IdryxRiskReport {
+  const order = ["critical", "high", "medium", "low", "info"];
+  const alerts = mockAlerts();
+  const planes = [
+    { plane: "registry", state: "read", why: [], silent: [] },
+    { plane: "permissions", state: "read", why: [], silent: [] },
+    { plane: "spend_firewall", state: "read", why: [], silent: ["mcp_drift"] },
+    { plane: "egress", state: "read", why: [], silent: ["unrouted_egress"] },
+    { plane: "mcp", state: "read", why: [], silent: [] },
+    { plane: "sign_in", state: "not_waited_for", why: ["no source of it was loaded"], silent: ["impossible_travel", "mfa_fatigue", "new_device"] },
+  ];
+  const agents = FLEET.map((a, index) => {
+    const found = new Map<string, IdryxRiskReason>();
+    for (const x of alerts.filter((y) => y.identity === agentId(a))) {
+      const [cls, days] = DEMO_DETECTORS[x.detector] ?? ["unclassified"];
+      const until = days === undefined ? "record" : new Date(Date.parse(x.time) + days * DAY).toISOString().replace(/\.\d{3}Z$/, "Z");
+      const seen = found.get(x.detector + x.severity);
+      if (seen) seen.findings += 1;
+      else found.set(x.detector + x.severity, { detector: x.detector, severity: x.severity, class: cls, until, findings: 1 });
+    }
+    const all = [...found.values()].sort((x, y) => order.indexOf(x.severity) - order.indexOf(y.severity));
+    const reasons = all.filter((x) => order.indexOf(x.severity) <= 2);
+    const high = reasons.filter((x) => x.severity === "high");
+    const did = high.filter((x) => x.class === "behaviour").map((x) => x.detector);
+    const other = high.filter((x) => x.class !== "behaviour").map((x) => x.detector);
+    const raised = reasons[0]?.severity === "high" && did.length > 0 && other.length > 0;
+    const unseen = index % 7 === 3;
+    const floor = { critical: "critical", high: "high", medium: "elevated" }[reasons[0]?.severity ?? ""];
+    return {
+      agent: agentId(a),
+      level: raised ? "critical" : (floor ?? (unseen ? "unknown" : "baseline")),
+      reasons,
+      compound: raised ? [...did, ...other] : [],
+      at_least: unseen && floor !== undefined,
+      not_read: [],
+      declared_out: [],
+      not_observed: unseen ? ["egress"] : [],
+      notes: all.filter((x) => order.indexOf(x.severity) > 2),
+      claimed: [],
+      context: {
+        blast_radius: (FIXTURE_PERMISSIONS[agentId(a)] ?? []).length,
+        delegation_depth: 1,
+        attestation: all.some((x) => x.detector === "attestation_missing") ? "none" : "spiffe-svid",
+        privileged: false,
+      },
+    };
+  });
+  return { schema: "idryx.risk/v1", computed_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), planes, agents };
+}
+
 // Owner and unit aggregates, so a card can navigate agent -> owner -> unit.
 function entityAgentFor(a: FleetAgent, portion: number, current: boolean) {
   // Live drift lands on the CURRENT owner/team's own portion only - it
@@ -4581,6 +4657,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
 
     case "identity_list_identities": return r(mockIdentities());
     case "identity_list_alerts": return r(mockAlerts());
+    case "identity_risk": return r(mockRisk());
     case "identity_list_remediations": return r([]);
     case "credentials_keys": return r(mockCredentialsKeys());
     // Explicit, not left to the catch-all below: its `_runs` rule answers

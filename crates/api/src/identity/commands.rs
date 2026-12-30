@@ -19,7 +19,8 @@
 use super::env::EnvSource;
 use super::state::{IdentityClient, IdentityInner, IdentityState};
 use genaryx_connectors::{
-    IdryxAlert, IdryxClient, IdryxError, IdryxIdentity, IdryxRecommendation, IdryxRiskReport,
+    IDRYX_RISK_SINCE, IdryxAlert, IdryxClient, IdryxError, IdryxIdentity, IdryxRecommendation,
+    IdryxRiskReport,
 };
 use serde::Serialize;
 
@@ -107,7 +108,10 @@ impl From<IdryxError> for IdentityError {
                 status: None,
                 message: format!("idryx detect failed: {message}"),
             },
-            e @ (IdryxError::NoRiskRoute | IdryxError::Risk(_)) => IdentityError::Idryx {
+            IdryxError::NoRiskRoute => IdentityError::RiskNotReported {
+                needs: IDRYX_RISK_SINCE.to_string(),
+            },
+            e @ IdryxError::Risk(_) => IdentityError::Idryx {
                 status: None,
                 message: e.to_string(),
             },

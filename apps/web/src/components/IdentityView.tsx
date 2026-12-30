@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cssVar } from "../lib/cssVars";
 import { describeIdentityError, fetchAlerts, fetchIdentities, fetchRemediations, rescan } from "../lib/identity";
 import { useIdentityStatus } from "../lib/useIdentityStatus";
@@ -6,6 +6,7 @@ import { formatHm } from "../lib/format";
 import { ATTESTATION_DETECTORS } from "../identityTypes";
 import type { IdentityError, IdentityStatus, IdryxAlert, IdryxIdentity, IdryxRecommendation } from "../identityTypes";
 import { IdentityAlerts } from "./IdentityAlerts";
+import { RISK_LOADING, readRisk, type RiskRead } from "../lib/riskLevel";
 import { IdentityList } from "./IdentityList";
 import { FreshBadge } from "./FreshBadge";
 import { Hero, HeroBand, KpiTile, Section } from "./dash";
@@ -553,8 +554,18 @@ export function IdentityView({ onOpenAgent }: { onOpenAgent: (agentId: string) =
   const [rescanAtMs, setRescanAtMs] = useState<number | null>(null);
   const [rescanning, setRescanning] = useState(false);
 
+  // Read apart from the three below, and never awaited with them: an idryx with
+  // no level, or a slow one, takes nothing else of this view away. Of two reads
+  // under way only the later one is shown.
+  const [risk, setRisk] = useState<RiskRead>(RISK_LOADING);
+  const riskReads = useRef(0);
+
   const load = useCallback(async () => {
     if (!ready) return;
+    const mine = ++riskReads.current;
+    void readRisk().then((r) => {
+      if (mine === riskReads.current) setRisk(r);
+    });
     try {
       const [i, a, r] = await Promise.all([fetchIdentities(), fetchAlerts(), fetchRemediations()]);
       setIdentities(i);
@@ -802,14 +813,14 @@ export function IdentityView({ onOpenAgent }: { onOpenAgent: (agentId: string) =
             <ExportButtons
               name="genaryx-identities"
               columns={IDENTITY_COLUMNS}
-              rows={identities === null ? null : identityExportRows(identities)}
-              meta={() => identityExportMeta({ ...snapshotMeta(), identities: identities ?? [] })}
+              rows={identities === null ? null : identityExportRows(identities, risk)}
+              meta={() => identityExportMeta({ ...snapshotMeta(), identities: identities ?? [], risk })}
             />
             <FreshBadge variant="snapshot" detail={hhmm} />
           </div>
         }
       >
-        {identities === null ? <Loading /> : <IdentityList identities={identities} onOpenAgent={onOpenAgent} />}
+        {identities === null ? <Loading /> : <IdentityList identities={identities} risk={risk} nowMs={nowMs} onOpenAgent={onOpenAgent} />}
       </Section>
 
       <Section

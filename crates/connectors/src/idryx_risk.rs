@@ -10,6 +10,9 @@
 //! `no_level` is not carried. It lists the subjects that have findings and no
 //! level, it can name a person, and the console draws none of it.
 
+use std::collections::HashSet;
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 use crate::idryx::IdryxError;
@@ -22,6 +25,13 @@ pub const RISK_SINCE: &str = "1.6.0";
 
 /// The largest document read. A row takes about a kilobyte.
 pub(crate) const MAX_RISK_BYTES: usize = 32 << 20;
+
+/// How long the read may take. idryx keeps the document for a minute and
+/// answers from memory.
+pub(crate) const RISK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How much of an error page is carried.
+pub(crate) const MAX_ERROR_CHARS: usize = 300;
 
 /// One detector at one severity, about one agent.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -82,6 +92,54 @@ pub struct RiskReport {
     pub agents: Vec<RiskRow>,
 }
 
+/// One document, or why it is not shown.
 pub(crate) fn parse(body: &[u8]) -> Result<RiskReport, IdryxError> {
-    Ok(serde_json::from_slice(body)?)
+    /// Read first, so that a document of a later schema is named as one and not
+    /// as a field that is missing.
+    #[derive(Deserialize)]
+    struct Head {
+        schema: String,
+    }
+    let head: Head = serde_json::from_slice(body)?;
+    if head.schema != RISK_SCHEMA {
+        return Err(IdryxError::Risk(format!(
+            "its schema is {}, and this console reads {RISK_SCHEMA}",
+            shown(&head.schema)
+        )));
+    }
+    let report: RiskReport = serde_json::from_slice(body)?;
+    check(&report)?;
+    Ok(report)
+}
+
+/// The two ways a document of the right shape could still put `baseline` over
+/// something that stands against it.
+fn check(report: &RiskReport) -> Result<(), IdryxError> {
+    let mut agents = HashSet::new();
+    for row in &report.agents {
+        if !agents.insert(row.agent.as_str()) {
+            return Err(IdryxError::Risk(format!(
+                "it has two rows for {}",
+                shown(&row.agent)
+            )));
+        }
+        let against = row.at_least
+            || !row.reasons.is_empty()
+            || !row.not_read.is_empty()
+            || !row.not_observed.is_empty();
+        if row.level == "baseline" && against {
+            return Err(IdryxError::Risk(format!(
+                "it calls {} baseline and names what stands against that",
+                shown(&row.agent)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A producer's text in a sentence of ours: quoted, written out and cut.
+fn shown(text: &str) -> String {
+    let kept: String = text.chars().take(80).collect();
+    let more = if kept.len() < text.len() { "..." } else { "" };
+    format!("\"{}{more}\"", kept.escape_default())
 }

@@ -41,6 +41,7 @@ import {
   strictModeSentence,
   type ExportColumn,
 } from "./identityExport";
+import { RISK_LOADING } from "./riskLevel";
 
 // ---------------------------------------------------------------- fixtures --
 // Built here rather than imported: `mockData.ts` is fixture ROW data and
@@ -106,6 +107,7 @@ function report(over: Partial<GatewayKeysReport> = {}): GatewayKeysReport {
 }
 
 const META = {
+  risk: RISK_LOADING,
   environment: "console.acme.local",
   takenAt: "2026-08-26T12:00:00.000Z",
   snapshotAt: "2026-08-26T11:58:00.000Z",
@@ -128,25 +130,25 @@ function cells(csv: string, rowIndex: number): string[] {
 
 describe("the identities export carries what idryx sent", () => {
   it("carries created, last_used and runtime, which the table never rendered", () => {
-    const [row] = identityExportRows([identity()]);
+    const [row] = identityExportRows([identity()], RISK_LOADING);
     expect(row.created).toBe("2026-01-02 03:04:05 UTC");
     expect(row.last_used).toBe("2026-08-01 09:00:00 UTC");
     expect(row.runtime).toBe("python3.12");
   });
 
   it("turns an unrecorded last_used into an empty cell, never into never or 0", () => {
-    const [row] = identityExportRows([identity({ last_used: "", created: "", runtime: "" })]);
+    const [row] = identityExportRows([identity({ last_used: "", created: "", runtime: "" })], RISK_LOADING);
     expect(row.last_used).toBeNull();
     expect(row.created).toBeNull();
     expect(row.runtime).toBeNull();
 
-    const csv = toCsv(IDENTITY_COLUMNS, identityExportRows([identity({ last_used: "" })]), identityExportMeta({ ...META, identities: [] }));
+    const csv = toCsv(IDENTITY_COLUMNS, identityExportRows([identity({ last_used: "" })], RISK_LOADING), identityExportMeta({ ...META, identities: [] }));
     const lastUsedAt = IDENTITY_COLUMNS.findIndex((c) => c.key === "last_used");
     expect(cells(csv, 1)[lastUsedAt]).toBe("");
   });
 
   it("carries both suggestion records whole, and nulls the one idryx did not send", () => {
-    const [row] = identityExportRows([identity({ remediation: remediation(), rotation: null })]);
+    const [row] = identityExportRows([identity({ remediation: remediation(), rotation: null })], RISK_LOADING);
     expect(row.remediation_kind).toBe("right_size");
     expect(row.remediation_explanation).toBe("3 of 9 permissions unused");
     expect(row.remediation_code).toBe('resource "aws_iam_policy" {}');
@@ -158,7 +160,7 @@ describe("the identities export carries what idryx sent", () => {
   });
 
   it("nulls a suggestion's created_at when idryx omitted it", () => {
-    const [row] = identityExportRows([identity({ rotation: remediation({ kind: "rotation", created_at: "" }) })]);
+    const [row] = identityExportRows([identity({ rotation: remediation({ kind: "rotation", created_at: "" }) })], RISK_LOADING);
     expect(row.rotation_kind).toBe("rotation");
     expect(row.rotation_created_at).toBeNull();
   });
@@ -171,7 +173,7 @@ describe("the identities export carries what idryx sent", () => {
           { name: "iam:PassRole", admin: true, used: false },
         ],
       }),
-    ]);
+    ], RISK_LOADING);
     expect(row.permissions_granted).toBe(2);
     expect(row.permissions_used).toBe(1);
     expect(row.permissions).toBe("iam:PassRole; s3:GetObject");
@@ -573,7 +575,7 @@ describe("the sentences the table and the file share", () => {
 
 describe("the file a reader opens", () => {
   it("leads with the provenance block on every table", () => {
-    const csv = toCsv(IDENTITY_COLUMNS, identityExportRows([identity()]), identityExportMeta({ ...META, identities: [identity()] }));
+    const csv = toCsv(IDENTITY_COLUMNS, identityExportRows([identity()], RISK_LOADING), identityExportMeta({ ...META, identities: [identity()] }));
     expect(csv.startsWith("# subject: ")).toBe(true);
     expect(csv).toContain("# environment: console.acme.local");
     expect(csv).toContain("# taken_at: 2026-08-26T12:00:00.000Z");
@@ -581,7 +583,7 @@ describe("the file a reader opens", () => {
 
   it("has a row key behind every column it prints", () => {
     const pairs: [string, ExportColumn<Record<string, unknown>>[], Record<string, unknown>[]][] = [
-      ["identities", IDENTITY_COLUMNS as never, identityExportRows([identity()]) as never],
+      ["identities", IDENTITY_COLUMNS as never, identityExportRows([identity()], RISK_LOADING) as never],
       ["alerts", ALERT_COLUMNS as never, alertExportRows([
         { detector: "stale_nhi", identity: "a", severity: "high", time: "t", summary: "s" },
       ]) as never],

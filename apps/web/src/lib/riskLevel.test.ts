@@ -128,7 +128,7 @@ describe("the identities export carries the level", () => {
   const row = (name: string, read: RiskRead) => identityExportRows(identities.filter((i) => i.id === A + name), read)[0];
   const caveats = (read: RiskRead, takenAt = META.takenAt) => {
     const meta = identityExportMeta({ ...META, takenAt, identities, risk: read });
-    return [...meta.windows, ...meta.caveats].join("\n");
+    return [...(meta.windows ?? []), ...(meta.caveats ?? [])].join("\n");
   };
 
   it("an_export_carries_the_level_with_what_it_stands_on", () => {
@@ -168,7 +168,7 @@ describe("the identities export carries the level", () => {
     expect(saved.risk_level).toMatch(/^unrecognised level "/);
     expect(saved.risk_reasons).toMatch(/^"=cmd"/);
     const csv = toCsv(IDENTITY_COLUMNS, [saved], identityExportMeta({ ...META, identities, risk: read }));
-    expect(csv.split("\n").at(-2)).toContain("HYPERLINK");
+    expect(csv.trimEnd().split("\n").pop()).toContain("HYPERLINK");
   });
 });
 

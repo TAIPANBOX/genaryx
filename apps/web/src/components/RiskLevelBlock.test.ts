@@ -31,12 +31,14 @@ const block = (name: string, read: RiskRead, nowMs = now) =>
   dom(renderToStaticMarkup(createElement(RiskLevelBlock, { who: { id: A + name, agent: true }, read, nowMs })));
 const text = (el: Element | null) => el?.textContent ?? "";
 const group = (el: HTMLElement, name: string) => text(el.querySelector(`[data-risk-group="${name}"]`));
+/** What the badge says; a question mark leads one that is not a level that stands. */
+const says = (el: HTMLElement) => text(badge(el)).replace(/^\? /, "");
 const badge = (el: HTMLElement) => el.querySelector("[data-risk]") as HTMLElement;
 
 describe("what an agent's level stands on", () => {
   it("a_critical_level_lists_its_findings_and_the_rule_that_raised_it", () => {
     const el = block("refunds", riskRead(full));
-    expect(text(badge(el))).toBe("critical");
+    expect(says(el)).toBe("critical");
     expect(group(el, "reasons")).toMatch(/agent_shadow_tool.*high.*supply.*until the record changes/i);
     expect(group(el, "reasons")).toMatch(/tainted_agent.*high.*behaviour.*until 2027-/i);
     expect(group(el, "compound")).toContain("tainted_agent + agent_shadow_tool");
@@ -45,14 +47,14 @@ describe("what an agent's level stands on", () => {
 
   it("a_lower_bound_says_so_and_names_what_did_not_see_the_agent", () => {
     const el = block("scanner", riskRead(full));
-    expect(text(badge(el))).toBe("high or above");
+    expect(says(el)).toBe("high or above");
     expect(text(el)).toContain("lower bound");
     expect(group(el, "not_observed")).toContain("egress");
   });
 
   it("a_plane_not_read_says_why_and_which_detectors_could_not_answer", () => {
     const el = block("sleeper", riskRead(partial));
-    expect(text(badge(el))).toBe("unknown");
+    expect(text(badge(el))).toBe("? unknown");
     expect(text(el)).toContain("not an all-clear");
     expect(group(el, "not_read")).toMatch(/egress.*not read.*no source of it was loaded.*beaconing/);
     expect(group(el, "not_observed")).toContain("spend_firewall");
@@ -61,7 +63,7 @@ describe("what an agent's level stands on", () => {
 
   it("a_plane_read_with_silent_detectors_is_named_beside_a_baseline", () => {
     const el = block("steady", riskRead(full));
-    expect(text(badge(el))).toBe("baseline");
+    expect(says(el)).toBe("baseline");
     expect(text(el)).toContain("does not say the agent is safe");
     expect(group(el, "partly")).toMatch(/spend_firewall.*mcp_drift, runaway_agent/);
   });
@@ -74,7 +76,7 @@ describe("what an agent's level stands on", () => {
 
   it("a_stale_document_is_said_to_be_stale", () => {
     const el = block("steady", riskRead(full), now + 7_200_000);
-    expect(text(badge(el))).toBe("baseline, stale");
+    expect(says(el)).toBe("baseline, stale");
     expect(text(el)).toContain("Stale");
     expect(text(el)).toContain("2h 3m ago");
   });
@@ -97,7 +99,7 @@ describe("no level is not an all-clear", () => {
     for (const [name, el] of cases) {
       expect(badge(el).style.borderStyle, name).toBe("dashed");
       expect(el.innerHTML, name).not.toMatch(/--mint|--sev-low/);
-      if (name !== "stale") expect(text(badge(el)), name).not.toContain("baseline");
+      if (name !== "stale") expect(says(el), name).not.toContain("baseline");
     }
     expect(baseline.outerHTML).not.toMatch(/--mint|--sev-low/);
   });

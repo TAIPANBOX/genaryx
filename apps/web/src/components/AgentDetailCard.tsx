@@ -14,6 +14,8 @@ import {
 } from "../lib/agentActions";
 import { shortAgentLabel } from "../lib/graph";
 import { fetchIdentities } from "../lib/identity";
+import { RISK_LOADING, readRisk, type RiskRead } from "../lib/riskLevel";
+import { RiskBadge } from "./RiskLevelBlock";
 import { fetchRuns, killRun } from "../lib/money";
 import { liftAgent, revokeDelegation, stopAgent } from "../lib/delegation";
 import type { StopReport } from "../lib/stopAgent";
@@ -221,6 +223,7 @@ export function AgentDetailCard({
   const [action, setAction] = useState<null | "owner" | "unit" | "budget" | "behaviour">(null);
   const [dir, setDir] = useState<OrgDirectory | null>(null);
   const [identities, setIdentities] = useState<IdryxIdentity[]>([]);
+  const [risk, setRisk] = useState<RiskRead>(RISK_LOADING);
   // Bumps whenever any lifecycle action lands anywhere, so this card re-reads
   // (a unit/user stop from the dock reflects here even while it is open).
   const consoleVersion = useConsoleStateVersion();
@@ -251,6 +254,7 @@ export function AgentDetailCard({
     void fetchAgentRecord(agentId).then((r) => !cancelled && setRecord(r));
     void fetchRuns().then((r) => !cancelled && setRuns(r.filter((x) => x.agent_id === agentId))).catch(() => {});
     void fetchIdentities().then((i) => !cancelled && setIdentities(i)).catch(() => {});
+    void readRisk().then((r) => !cancelled && setRisk(r));
     return () => {
       cancelled = true;
     };
@@ -320,6 +324,9 @@ export function AgentDetailCard({
         {record && <Row label="model">{record.model}</Row>}
         <Row label="status">
           <StateBadge state={state} />
+        </Row>
+        <Row label="risk level">
+          <RiskBadge who={{ id: agentId, agent: true }} read={risk} nowMs={Date.now()} />
         </Row>
       </Section>
 
