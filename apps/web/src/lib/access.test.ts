@@ -43,6 +43,7 @@ function identity(overrides: Partial<IdryxIdentity> & { id: string }): IdryxIden
   return {
     id: overrides.id,
     type: overrides.type ?? "agent",
+    agent: overrides.agent,
     privileged: overrides.privileged ?? false,
     source: overrides.source ?? "tokenfuse",
     owner: overrides.owner ?? "user://acme/alice",

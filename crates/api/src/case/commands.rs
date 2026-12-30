@@ -230,9 +230,14 @@ pub fn store_sections(
     ]
 }
 
+/// The principals listed in `delegated_by`. A chain is 32 at most, and since
+/// idryx 1.5.0 the field is a union over every source with no limit of its own.
+pub const DELEGATED_BY_CAP: usize = 32;
+
 /// What the identity can reach, computed from idryx's own records: its
-/// permissions (how many, how many admin, how many unused), who it acts for,
-/// and which identities act through it.
+/// permissions (how many, how many admin, how many unused), the principals any
+/// source says it acts for (a list, not a chain), and which identities act
+/// through it.
 pub fn blast_radius(me: &IdryxIdentity, all: &[IdryxIdentity], alerts: usize) -> Value {
     let admin = me.permissions.iter().filter(|p| p.admin).count();
     let unused = me.permissions.iter().filter(|p| !p.used).count();
@@ -247,11 +252,13 @@ pub fn blast_radius(me: &IdryxIdentity, all: &[IdryxIdentity], alerts: usize) ->
     json!({
         "identity": me.id,
         "identity_type": me.identity_type,
+        "agent": me.is_agent(),
         "privileged": me.privileged,
         "permissions": me.permissions.len(),
         "admin_permissions": admin,
         "unused_permissions": unused,
-        "delegated_by": me.on_behalf_of,
+        "delegated_by": me.on_behalf_of.iter().take(DELEGATED_BY_CAP).collect::<Vec<_>>(),
+        "delegated_by_total": me.on_behalf_of.len(),
         "delegates_to": delegates,
         "delegates_to_total": total,
         "alerts": alerts,
@@ -568,13 +575,17 @@ mod tests {
         IdryxIdentity {
             id: id.to_string(),
             identity_type: "agent".to_string(),
+            agent: false,
             privileged: true,
             source: "agents".to_string(),
+            source_shown: String::new(),
             owner: "ops".to_string(),
             created: String::new(),
             last_used: String::new(),
             runtime: String::new(),
             on_behalf_of: on_behalf_of.iter().map(|s| s.to_string()).collect(),
+            on_behalf_of_by_source: Vec::new(),
+            on_behalf_of_order_lost: Vec::new(),
             permissions,
             remediation: None,
             rotation: None,
@@ -650,6 +661,25 @@ mod tests {
         );
         assert_eq!(blast["delegates_to_total"], 2);
         assert_eq!(blast["alerts"], 2);
+    }
+
+    #[test]
+    fn a_long_list_of_principals_is_cut_and_says_how_long_it_was() {
+        let users: Vec<String> = (0..DELEGATED_BY_CAP + 9)
+            .map(|n| format!("user://x/u{n:03}"))
+            .collect();
+        let users: Vec<&str> = users.iter().map(String::as_str).collect();
+        let mut me = identity_record("arn:aws:iam::1:user/ci", &users, vec![]);
+        me.identity_type = "human".to_string();
+        me.agent = true;
+        let blast = blast_radius(&me, std::slice::from_ref(&me), 0);
+        assert_eq!(
+            blast["delegated_by"].as_array().map(Vec::len),
+            Some(DELEGATED_BY_CAP)
+        );
+        assert_eq!(blast["delegated_by_total"], DELEGATED_BY_CAP + 9);
+        assert_eq!(blast["identity_type"], "human");
+        assert_eq!(blast["agent"], true, "a source calls this user an agent");
     }
 
     #[test]

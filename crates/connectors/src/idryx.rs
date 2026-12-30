@@ -130,10 +130,19 @@ pub struct Identity {
     /// (`server.go:163-166`).
     #[serde(rename = "type")]
     pub identity_type: String,
+    /// True when some source calls it an agent, whatever `type` says: an IAM
+    /// user that acts on the bus keeps its inventory's type (idryx 1.5.0).
+    /// Absent before that, and then `type` is all there is: read it through
+    /// [`Identity::is_agent`].
+    #[serde(default)]
+    pub agent: bool,
     pub privileged: bool,
     /// The connector/source name, e.g. `aws_iam`, `gcp_iam`, `agents`, `mcp`,
     /// `okta`, `tokenfuse`, `wardryx` (`server.go:191`).
     pub source: String,
+    /// `source` in the form idryx made safe to draw. Empty before 1.5.0.
+    #[serde(default)]
+    pub source_shown: String,
     pub owner: String,
     /// `"YYYY-MM-DD HH:MM:SS UTC"` when non-zero, else absent (note: a
     /// different format from [`Alert::time`]). `server.go:154-161,193-194`.
@@ -143,9 +152,18 @@ pub struct Identity {
     pub last_used: String,
     #[serde(default)]
     pub runtime: String,
-    /// The delegation chain, root-first, max depth 32 (agent-passport SPEC §5).
+    /// Every principal any source names for this identity. Since idryx 1.5.0
+    /// a union and not a chain: its order claims nothing, and it has no upper
+    /// length. The chains are in `on_behalf_of_by_source`.
     #[serde(default)]
     pub on_behalf_of: Vec<String>,
+    /// One entry per delegation chain a source gave. Empty before 1.5.0.
+    #[serde(default)]
+    pub on_behalf_of_by_source: Vec<DelegationChain>,
+    /// The sources with a chain whose order idryx did not keep. Its principals
+    /// are in `on_behalf_of_by_source`, each as a chain of one.
+    #[serde(default)]
+    pub on_behalf_of_order_lost: Vec<DelegationSource>,
     #[serde(default)]
     pub permissions: Vec<Permission>,
     /// A right-sizing suggestion, present only when idryx generated one
@@ -160,6 +178,46 @@ pub struct Identity {
     pub events: u64,
     /// COUNT of alerts on this identity, not the objects (`server.go:201`).
     pub alerts: u64,
+}
+
+impl Identity {
+    /// Whether idryx judges this identity as an agent: some source calls it
+    /// one, or its type does.
+    pub fn is_agent(&self) -> bool {
+        self.agent || self.identity_type == "agent"
+    }
+}
+
+/// Whose word a delegation chain is (`apiSource`, idryx 1.5.0).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct DelegationSource {
+    /// As the producer wrote it; empty where a database recorded none.
+    #[serde(default)]
+    pub source: String,
+    /// The bus file, by its whole name. Empty for an inventory.
+    #[serde(default)]
+    pub stream: String,
+    /// True for a file nothing declares.
+    #[serde(default)]
+    pub undeclared: bool,
+    /// The same source in the form idryx made safe to draw.
+    #[serde(default)]
+    pub shown: String,
+}
+
+/// One delegation chain one source gave, root first (`apiChain`).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct DelegationChain {
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub stream: String,
+    #[serde(default)]
+    pub undeclared: bool,
+    #[serde(default)]
+    pub shown: String,
+    #[serde(default)]
+    pub principals: Vec<String>,
 }
 
 /// One permission on an [`Identity`] (`apiPermission`, `server.go:82-86`). The
@@ -489,6 +547,46 @@ mod tests {
         assert_eq!(
             late.expect_err("stopped").to_string(),
             "idryx did not finish in 200ms and was stopped"
+        );
+    }
+
+    #[test]
+    fn identity_keeps_each_delegation_chain_with_its_source() {
+        let json = r#"[
+          {"id":"arn:aws:iam::1:user/ci","type":"human","agent":true,"privileged":true,
+           "source":"aws_iam","source_shown":"aws_iam","owner":"ops","events":2,"alerts":1,
+           "on_behalf_of":["role:deploy","user://acme/ann","agent://acme/lead"],
+           "on_behalf_of_by_source":[
+             {"source":"agents","shown":"agents","principals":["role:deploy"]},
+             {"source":"tokenfuse","stream":"tokenfuse.ndjson","undeclared":true,
+              "shown":"tokenfuse (undeclared stream)","principals":["user://acme/ann","agent://acme/lead"]}],
+           "on_behalf_of_order_lost":[{"source":"wardryx","stream":"wardryx.ndjson","shown":"wardryx"}]}
+        ]"#;
+        let ids: Vec<Identity> = serde_json::from_str(json).expect("parse identities");
+        let i = &ids[0];
+        assert_eq!(i.on_behalf_of_by_source.len(), 2);
+        assert_eq!(i.on_behalf_of_by_source[0].principals, ["role:deploy"]);
+        let bus = &i.on_behalf_of_by_source[1];
+        assert_eq!(bus.principals, ["user://acme/ann", "agent://acme/lead"]);
+        assert_eq!(bus.stream, "tokenfuse.ndjson");
+        assert!(bus.undeclared);
+        assert_eq!(bus.shown, "tokenfuse (undeclared stream)");
+        assert_eq!(i.on_behalf_of_order_lost[0].source, "wardryx");
+        assert_eq!(i.source_shown, "aws_iam");
+        assert!(i.agent && i.is_agent(), "a source calls this user an agent");
+    }
+
+    #[test]
+    fn identity_from_an_idryx_before_1_5_has_principals_and_no_chains() {
+        let json = r#"[{"id":"agent://acme/a","type":"agent","privileged":false,"source":"agents",
+          "owner":"ops","on_behalf_of":["user://acme/ann"],"events":0,"alerts":0}]"#;
+        let ids: Vec<Identity> = serde_json::from_str(json).expect("parse identities");
+        assert_eq!(ids[0].on_behalf_of, ["user://acme/ann"]);
+        assert!(ids[0].on_behalf_of_by_source.is_empty());
+        assert!(ids[0].on_behalf_of_order_lost.is_empty());
+        assert!(
+            !ids[0].agent && ids[0].is_agent(),
+            "its type still says agent"
         );
     }
 }

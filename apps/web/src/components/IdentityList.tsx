@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { isAgentIdentity } from "../lib/access";
 import { cssVar } from "../lib/cssVars";
+import { SCREEN_LIMITS, delegationText, sourceLabel } from "../lib/delegationChains";
 import { IDENTITY_TYPES, type IdryxIdentity, type IdryxRemediation } from "../identityTypes";
 
 const COLUMNS = "130px 1fr 90px 130px 110px 80px 60px 70px 70px 150px 150px 120px 180px";
@@ -149,7 +151,8 @@ function TypeFilterChips({
  * `alerts` render as explicit labeled COUNTS, never as if they were
  * clickable object lists (idryx: "events and alerts are integer COUNTS,
  * not the objects" - `crates/connectors/src/idryx.rs`). `on_behalf_of`
- * renders root-first, exactly as idryx returns it.
+ * renders one chain per source, with an arrow only inside a chain that source
+ * gave (`lib/delegationChains.ts`, invariant 60).
  *
  * `runtime`, `created`, `last_used` and idryx's two attached suggestions
  * (`remediation`, `rotation`) are on the wire and were rendered nowhere until
@@ -181,7 +184,7 @@ export function IdentityList({
   };
 
   const rows = useMemo(
-    () => (activeTypes.size === 0 ? identities : identities.filter((i) => activeTypes.has(i.type))),
+    () => (activeTypes.size === 0 ? identities : identities.filter((i) => activeTypes.has(i.type) || (activeTypes.has("agent") && isAgentIdentity(i)))),
     [identities, activeTypes],
   );
 
@@ -224,10 +227,14 @@ export function IdentityList({
               ...(i.rotation ? ([["rotation", i.rotation]] as [string, IdryxRemediation][]) : []),
             ];
             const open = openId === i.id;
+            const delegation = delegationText(i, SCREEN_LIMITS);
             return (
               <div key={i.id}>
               <div className="grid items-center gap-3 px-5 py-2.5 bus-row" style={{ gridTemplateColumns: COLUMNS }}>
-                <TypeChip type={i.type} />
+                <span className="flex flex-wrap items-center gap-1">
+                  <TypeChip type={i.type} />
+                  {i.type !== "agent" && isAgentIdentity(i) && <TypeChip type="agent" />}
+                </span>
                 <button
                   type="button"
                   className="mono truncate text-[12px] text-left"
@@ -238,7 +245,7 @@ export function IdentityList({
                   {i.id}
                 </button>
                 <span className="mono truncate text-[11px]" style={{ color: "var(--dim)" }}>
-                  {i.source}
+                  {sourceLabel(i)}
                 </span>
                 <TextCell value={i.owner} />
                 <TextCell value={i.runtime} />
@@ -281,9 +288,9 @@ export function IdentityList({
                 <span
                   className="mono truncate text-[11px]"
                   style={{ color: "var(--faint)" }}
-                  title={i.on_behalf_of.length > 0 ? i.on_behalf_of.join(" -> ") : undefined}
+                  title={delegation === "" ? undefined : delegation}
                 >
-                  {i.on_behalf_of.length > 0 ? i.on_behalf_of.join(" -> ") : "-"}
+                  {delegation === "" ? "-" : delegation}
                 </span>
               </div>
               {open && suggestions.length > 0 && (

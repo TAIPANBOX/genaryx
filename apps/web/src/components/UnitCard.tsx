@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { blockUnit, fetchUnitRecord, type EntityAgent, type UnitRecord } from "../lib/entityRecords";
+import { isAgentIdentity } from "../lib/access";
 import { spendByAgent } from "../lib/dashData";
 import { formatUsd } from "../lib/format";
 import { fetchIdentities } from "../lib/identity";
@@ -25,10 +26,10 @@ function ownerHandle(raw: string): string {
  * mock-only command with no handler here. Agents are the ones whose team rolls
  * up to this unit; owners are the distinct humans behind them. Returns null
  * when nothing rolls up (render the honest empty state, never a fake row). */
-function buildUnitRecord(team: string, runs: Parameters<typeof spendByAgent>[0], identities: { id: string; type: string; owner: string }[]): UnitRecord | null {
+function buildUnitRecord(team: string, runs: Parameters<typeof spendByAgent>[0], identities: { id: string; type: string; agent?: boolean; owner: string }[]): UnitRecord | null {
   const ownerOf = new Map<string, string>();
   for (const idn of identities) {
-    if (idn.type === "agent" || idn.id.startsWith("agent://")) {
+    if (isAgentIdentity(idn) || idn.id.startsWith("agent://")) {
       const h = ownerHandle(idn.owner);
       if (h) ownerOf.set(idn.id, h);
     }

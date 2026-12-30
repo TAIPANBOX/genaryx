@@ -334,15 +334,13 @@ export function mcpReachForAgent(
 // Fleet matrix row model
 // ============================================================================
 
-/** The one idryx identity `type` the console treats as an agent - mirrors
- * idryx's own `Identity.IsAgent()` (`internal/model/identity.go`:
- * `i.Type == IdentityAgent`, i.e. exactly `"agent"`, nothing broader) and
- * this console's existing convention: neither `IdentityView.tsx` nor
- * `Agent360.tsx` define any wider "agent-like" classification today. */
+/** Whether idryx judges an identity as an agent: its `agent` flag, set when
+ * some source calls it one whatever its `type` (idryx 1.5.0), or the type
+ * itself, which is all an older idryx says. */
 const AGENT_IDENTITY_TYPE = "agent";
 
-export function isAgentIdentity(identity: IdryxIdentity): boolean {
-  return identity.type === AGENT_IDENTITY_TYPE;
+export function isAgentIdentity(identity: Pick<IdryxIdentity, "type" | "agent">): boolean {
+  return identity.agent === true || identity.type === AGENT_IDENTITY_TYPE;
 }
 
 export interface AccessRow {

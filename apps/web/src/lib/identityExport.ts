@@ -23,8 +23,9 @@
  */
 import type { ExportMeta } from "./download";
 import type { IdentityStatus, IdryxIdentity, IdryxRecommendation, IdryxRemediation, IdryxAlert } from "../identityTypes";
-import type { AccessRow } from "./access";
+import { isAgentIdentity, type AccessRow } from "./access";
 import type { CredentialsStatus, GatewayKeyEntry, GatewayKeysReport } from "./credentials";
+import { delegationText } from "./delegationChains";
 import { deriveKeyStatus, keyStatusRank, maxLastSeenMillis, totalCalls } from "./credentials";
 
 /** One column of an export, in the shape `lib/download.ts::toCsv` takes. */
@@ -125,6 +126,7 @@ const SPLIT_WINDOW_CAVEAT =
 export interface IdentityExportRow {
   id: string;
   type: string;
+  agent: boolean;
   privileged: boolean;
   source: string;
   owner: string | null;
@@ -151,6 +153,7 @@ export interface IdentityExportRow {
 export const IDENTITY_COLUMNS: ExportColumn<IdentityExportRow>[] = [
   { key: "id", header: "id" },
   { key: "type", header: "type" },
+  { key: "agent", header: "agent" },
   { key: "privileged", header: "privileged" },
   { key: "source", header: "source" },
   { key: "owner", header: "owner" },
@@ -199,15 +202,16 @@ export function identityExportRows(identities: readonly IdryxIdentity[]): Identi
     return {
       id: i.id,
       type: i.type,
+      agent: isAgentIdentity(i),
       privileged: i.privileged,
       source: i.source,
       owner: orNull(i.owner),
       created: orNull(i.created),
       last_used: orNull(i.last_used),
       runtime: orNull(i.runtime),
-      // Root-first, with the arrow, because the ORDER is the claim: this is a
-      // delegation chain, not a set of co-owners.
-      on_behalf_of: i.on_behalf_of.length > 0 ? i.on_behalf_of.join(" -> ") : null,
+      // An arrow is a claim that somebody reported that order, so it stands
+      // only inside one source's chain (invariant 60). Whole, never cut.
+      on_behalf_of: orNull(delegationText(i)),
       permissions_granted: i.permissions.length,
       permissions_used: i.permissions.filter((p) => p.used).length,
       permissions_admin: i.permissions.filter((p) => p.admin).length,
@@ -240,6 +244,8 @@ export function identityExportMeta(
       "Every identity in the snapshot. The type filter chips in the console narrow what is on screen, never this file.",
       SNAPSHOT_CAVEAT,
       "created, last_used and runtime are empty when idryx recorded no value. An empty last_used is not the same as never used: idryx simply has no timestamp for it.",
+      "agent is true when some source calls the identity an agent, whatever its type.",
+      "on_behalf_of holds one entry per delegation chain, root first, with the source that gave it in brackets. Principals joined by commas are in no known order.",
       "events and alerts are counts idryx computed over its own snapshot, not the objects behind them.",
       anyUsage
         ? "permissions_used counts the permissions idryx observed in use. A permission missing from that count was not observed, which is a weaker statement than unnecessary."

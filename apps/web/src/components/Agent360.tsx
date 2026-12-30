@@ -15,6 +15,7 @@ import { describeIdentityError, fetchAlerts, fetchIdentities } from "../lib/iden
 import { isQualityDriftEvent } from "../lib/incidents";
 import { describeMoneyError, fetchRuns, killRun } from "../lib/money";
 import { liftAgent, revokeDelegation, stopAgent } from "../lib/delegation";
+import { identityTypeLabel, sourceLabel } from "../lib/delegationChains";
 import {
   FreezeToggleButton,
   KillRunButton,
@@ -847,8 +848,8 @@ export function Agent360({
           <div className="flex flex-col gap-2">
             {identity ? (
               <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-                <Field label="type" value={identity.type} />
-                <Field label="source" value={identity.source} />
+                <Field label="type" value={identityTypeLabel(identity)} />
+                <Field label="source" value={sourceLabel(identity)} />
                 <Field label="privileged" value={identity.privileged ? "yes" : "no"} />
                 <Field label="owner" value={identity.owner || "-"} />
               </div>
