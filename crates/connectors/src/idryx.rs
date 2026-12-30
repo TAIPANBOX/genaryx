@@ -4,7 +4,8 @@
 //! (`~/Development/idryx`, read 2026-07-17):
 //!
 //! 1. **REST snapshot** over `idryx serve`: `GET /api/identities`,
-//!    `GET /api/alerts`, `GET /api/remediations`, `GET /healthz`. Every route
+//!    `GET /api/alerts`, `GET /api/remediations`, `GET /healthz`, and since
+//!    1.6.0 `GET /api/risk` ([`crate::idryx_risk`]). Every route
 //!    and JSON shape lives in `internal/server/server.go` (there is NO
 //!    `internal/api` package - the old note's path was right, the package name
 //!    was wrong; grep-confirmed `server.go` is the only file registering
@@ -50,6 +51,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use crate::bounded::{self, RunError, Stopped};
+use crate::idryx_risk::{self, MAX_RISK_BYTES, RISK_SINCE, RiskReport};
 use crate::slots::{Slot, Slots};
 
 /// How long one `idryx` run may take, and how many go at once.
@@ -109,6 +111,15 @@ pub enum IdryxError {
     /// here is a genuine failure, carrying idryx's own stderr.
     #[error("idryx detect: {0}")]
     Cli(String),
+
+    /// The box's idryx has no `/api/risk`: it is older than
+    /// [`crate::idryx_risk::RISK_SINCE`].
+    #[error("this idryx does not report a risk level; that needs idryx {RISK_SINCE} or later")]
+    NoRiskRoute,
+
+    /// A risk document that cannot be shown, and why.
+    #[error("the risk document was refused: {0}")]
+    Risk(String),
 }
 
 // ---- DTOs (exact wire shapes, idryx internal/server/server.go) --------------
@@ -339,6 +350,38 @@ impl IdryxClient {
     /// `GET /api/remediations` -> every right-size/rotation suggestion.
     pub async fn list_remediations(&self) -> Result<Vec<Recommendation>, IdryxError> {
         self.get("/api/remediations").await
+    }
+
+    /// `GET /api/risk` -> the level of every agent, or why there is none.
+    pub async fn risk(&self) -> Result<RiskReport, IdryxError> {
+        let url = format!("{}/api/risk", self.base_url);
+        let request = self.http.get(&url).timeout(idryx_risk::RISK_TIMEOUT);
+        let mut resp = request.send().await?;
+        let status = resp.status();
+        // idryx answers 404 on every path it does not have.
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Err(IdryxError::NoRiskRoute);
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = resp.chunk().await? {
+            if body.len() + chunk.len() > MAX_RISK_BYTES {
+                return Err(IdryxError::Risk(format!(
+                    "it is larger than {} MiB",
+                    MAX_RISK_BYTES >> 20
+                )));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        if !status.is_success() {
+            return Err(IdryxError::Api {
+                status: status.as_u16(),
+                body: String::from_utf8_lossy(&body)
+                    .chars()
+                    .take(idryx_risk::MAX_ERROR_CHARS)
+                    .collect(),
+            });
+        }
+        idryx_risk::parse(&body)
     }
 
     /// `GET /healthz` -> `true` on HTTP 200 (body is the literal `ok`, NOT

@@ -195,6 +195,8 @@ beforeEach(async () => {
         null,
         createElement(PolicyView, {
           focusApprovalId: null,
+          approvalLink: null,
+          onDismissApprovalLink: () => {},
           mutedKeys: new Set<string>(),
           onToggleMuteAgent: () => {},
           onOpenAgent: () => {},

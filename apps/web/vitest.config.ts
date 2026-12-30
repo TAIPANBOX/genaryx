@@ -53,6 +53,9 @@ const coverageByFile = {
 // with `react-dom/server`. A suite that needs a live document (state, clicks,
 // unmounting) asks for one in its first line: `// @vitest-environment jsdom`.
 export default defineConfig({
+  // The risk suites read the documents the connector's tests read
+  // (crates/connectors/tests/fixtures/risk), which lie outside apps/web.
+  server: { fs: { allow: ["../.."] } },
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

@@ -967,9 +967,18 @@ export function ApprovalsInbox({
     .map(agentIdFromMuteKey)
     .filter((id): id is string => id !== null);
 
+  // Scrolled to once, when its row is first there: the list is read again every
+  // 20 seconds, and the page must not jump back under somebody reading it.
+  const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusApprovalId) return;
-    document.getElementById(`approval-${focusApprovalId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (focusApprovalId === null) scrolledTo.current = null;
+    if (!focusApprovalId || scrolledTo.current === focusApprovalId) return;
+    const row = document.getElementById(`approval-${focusApprovalId}`);
+    if (!row) return;
+    scrolledTo.current = focusApprovalId;
+    // Not smoothly: the decision stream above fills in while the page opens, and
+    // a scroll under way is dropped by that.
+    row.scrollIntoView({ behavior: "instant", block: "center" });
   }, [focusApprovalId, approvals]);
 
   return (

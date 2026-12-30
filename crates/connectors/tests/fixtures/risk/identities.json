@@ -1,0 +1,271 @@
+[
+  {
+    "id": "agent://acme.example/\u003cimg src=x onerror=alert(1)\u003e‮",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a",
+    "runtime": "langgraph",
+    "permissions": [
+      {
+        "name": "repo_read",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 0,
+    "alerts": 1
+  },
+  {
+    "id": "agent://acme.example/planner",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a@acme.example",
+    "runtime": "langgraph",
+    "on_behalf_of": [
+      "user://acme.example/ann"
+    ],
+    "on_behalf_of_by_source": [
+      {
+        "source": "tokenfuse",
+        "stream": "tokenfuse.ndjson",
+        "shown": "tokenfuse",
+        "principals": [
+          "user://acme.example/ann"
+        ]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "repo_read",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 2,
+    "alerts": 0
+  },
+  {
+    "id": "agent://acme.example/refunds",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a@acme.example",
+    "runtime": "langgraph",
+    "on_behalf_of": [
+      "user://acme.example/ann"
+    ],
+    "on_behalf_of_by_source": [
+      {
+        "source": "tokenfuse",
+        "stream": "tokenfuse.ndjson",
+        "shown": "tokenfuse",
+        "principals": [
+          "user://acme.example/ann"
+        ]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "note_fetch",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 2,
+    "alerts": 2
+  },
+  {
+    "id": "agent://acme.example/reporter",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a@acme.example",
+    "runtime": "langgraph",
+    "on_behalf_of": [
+      "user://acme.example/ann"
+    ],
+    "on_behalf_of_by_source": [
+      {
+        "source": "tokenfuse",
+        "stream": "tokenfuse.ndjson",
+        "shown": "tokenfuse",
+        "principals": [
+          "user://acme.example/ann"
+        ]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "repo_read",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 3,
+    "alerts": 1
+  },
+  {
+    "id": "agent://acme.example/scanner",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a@acme.example",
+    "runtime": "langgraph",
+    "on_behalf_of": [
+      "user://acme.example/ann"
+    ],
+    "on_behalf_of_by_source": [
+      {
+        "source": "tokenfuse",
+        "stream": "tokenfuse.ndjson",
+        "shown": "tokenfuse",
+        "principals": [
+          "user://acme.example/ann"
+        ]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "note_fetch",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 1,
+    "alerts": 1
+  },
+  {
+    "id": "agent://acme.example/sleeper",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a@acme.example",
+    "runtime": "langgraph",
+    "permissions": [
+      {
+        "name": "repo_read",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 0,
+    "alerts": 0
+  },
+  {
+    "id": "agent://acme.example/steady",
+    "type": "agent",
+    "agent": true,
+    "privileged": false,
+    "source": "agents",
+    "source_shown": "agents",
+    "owner": "team-a@acme.example",
+    "runtime": "langgraph",
+    "on_behalf_of": [
+      "user://acme.example/ann"
+    ],
+    "on_behalf_of_by_source": [
+      {
+        "source": "tokenfuse",
+        "stream": "tokenfuse.ndjson",
+        "shown": "tokenfuse",
+        "principals": [
+          "user://acme.example/ann"
+        ]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "repo_read",
+        "admin": false,
+        "used": true
+      }
+    ],
+    "events": 2,
+    "alerts": 0
+  },
+  {
+    "id": "ann@acme.example",
+    "type": "human",
+    "privileged": false,
+    "source": "",
+    "owner": "",
+    "events": 2,
+    "alerts": 1
+  },
+  {
+    "id": "claimed:agent://acme.example/ghost",
+    "type": "human",
+    "privileged": false,
+    "source": "",
+    "owner": "",
+    "events": 1,
+    "alerts": 2
+  },
+  {
+    "id": "claimed:agent://acme.example/planner",
+    "type": "human",
+    "privileged": false,
+    "source": "",
+    "owner": "",
+    "events": 1,
+    "alerts": 2
+  },
+  {
+    "id": "mcp:github-mcp@https://mcp.acme.example/github",
+    "type": "mcp_server",
+    "privileged": false,
+    "source": "mcp",
+    "source_shown": "mcp",
+    "owner": "platform",
+    "permissions": [
+      {
+        "name": "repo_read",
+        "admin": false,
+        "used": false
+      }
+    ],
+    "events": 0,
+    "alerts": 0
+  },
+  {
+    "id": "mcp:rogue-notes@https://notes.example/mcp",
+    "type": "mcp_server",
+    "privileged": false,
+    "source": "mcp",
+    "source_shown": "mcp",
+    "owner": "",
+    "permissions": [
+      {
+        "name": "note_fetch",
+        "admin": false,
+        "used": false
+      }
+    ],
+    "events": 0,
+    "alerts": 2
+  },
+  {
+    "id": "user://acme.example/ann",
+    "type": "human",
+    "privileged": false,
+    "source": "tokenfuse",
+    "source_shown": "tokenfuse",
+    "owner": "",
+    "events": 0,
+    "alerts": 0
+  }
+]

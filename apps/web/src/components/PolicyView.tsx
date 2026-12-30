@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { approvalLinkNotice, type ApprovalLink } from "../lib/approvalLink";
 import { grantedTokenFrom, withGranted, withoutDeadRaw, withoutGranted, type GrantedToken } from "../lib/approvalToken";
 import { grantsOfList, latestOnly, REFRESH_INTERVAL_MS, spentByList } from "../lib/grant";
 import { cssVar } from "../lib/cssVars";
@@ -160,6 +161,9 @@ function PolicyEmptyState({ status }: { status: PolicyStatus | null }) {
  */
 export interface PolicyViewProps {
   focusApprovalId: string | null;
+  /** The approval the console was opened at by its address (invariant 62). */
+  approvalLink: ApprovalLink | null;
+  onDismissApprovalLink: () => void;
   mutedKeys: ReadonlySet<string>;
   onToggleMuteAgent: (agentId: string) => void;
   /** Phase-3 wave-3 deep link (docs/PHASE3.md W3): opens the Agent 360 card
@@ -167,7 +171,14 @@ export interface PolicyViewProps {
   onOpenAgent: (agentId: string) => void;
 }
 
-export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOpenAgent }: PolicyViewProps) {
+export function PolicyView({
+  focusApprovalId,
+  approvalLink,
+  onDismissApprovalLink,
+  mutedKeys,
+  onToggleMuteAgent,
+  onOpenAgent,
+}: PolicyViewProps) {
   const status = usePolicyStatus();
   const ready = status?.state === "ready";
   const session = useSession();
@@ -312,6 +323,17 @@ export function PolicyView({ focusApprovalId, mutedKeys, onToggleMuteAgent, onOp
         {status.source.source === "taipan" ? `taipan up · ${status.source.name}` : "env fallback"} &middot;{" "}
         {status.wardryx_url}
       </span>
+
+      {approvalLink && (
+        <div className="mail-link-notice" style={{ margin: 0, position: "sticky", top: 0, zIndex: 5 }} role="status" data-testid="approval-link">
+          <span style={{ overflowWrap: "anywhere" }}>
+            {approvalLinkNotice(approvalLink, approvals, error !== null, session?.role)}
+          </span>
+          <button type="button" onClick={onDismissApprovalLink} aria-label="Dismiss the note about the approval you followed">
+            dismiss
+          </button>
+        </div>
+      )}
 
       {notice && (
         <div className="d-card px-3 py-2 mono" style={{ fontSize: 11.5, color: "var(--mint)" }}>

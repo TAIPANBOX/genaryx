@@ -104,6 +104,27 @@ for f in crates/connectors/src/run_cost.rs "$WEB/components/RunCostBreakdown.tsx
 	done < <(grep -nE '(\?\?|\|\|)[[:space:]]*["'\'']?0|unwrap_or\(0\)|map_or\(0,|unwrap_or_default\(\)' "$f")
 done
 
+# ---- 4. a risk level is never filled in --------------------------------------
+# Invariant 61: an agent idryx gave no level has none. The ways to make one up
+# are a fallback to a level where it is drawn or saved, and a default for a field
+# the document did not carry where it is read.
+LEVELS='(critical|high|elevated|unknown|baseline)'
+for f in crates/connectors/src/idryx_risk.rs "$WEB/lib/riskLevel.ts" "$WEB/components/RiskLevelBlock.tsx" \
+	"$WEB/components/IdentityList.tsx" "$WEB/lib/identityExport.ts"; do
+	if [ ! -f "$f" ]; then
+		echo "FAIL: $f is not here: the risk-level check measured nothing"
+		problems=$((problems + 1))
+		continue
+	fi
+	while IFS= read -r hit; do
+		[ -n "$hit" ] || continue
+		echo "FAIL: $f:$hit"
+		echo "      An agent idryx gave no level has none, and it is said in words."
+		problems=$((problems + 1))
+	done < <(grep -nE "(\\?\\?|\\|\\|)[[:space:]]*[\"'\`]$LEVELS[\"'\`]|serde\\(default|unwrap_or(_default|_else)?\\(" "$f" |
+		grep -vE '^[0-9]+:[[:space:]]*(\*|//)')
+done
+
 if [ "$problems" -ne 0 ]; then
 	echo
 	echo "A panel that invents a plausible number has broken the only promise"
@@ -111,4 +132,4 @@ if [ "$problems" -ne 0 ]; then
 	exit 1
 fi
 
-echo "OK: fixture rows reach no panel and no failure path, and a run's cost is never filled in."
+echo "OK: fixture rows reach no panel and no failure path, and a run's cost and an agent's risk level are never filled in."

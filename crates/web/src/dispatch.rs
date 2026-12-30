@@ -772,6 +772,9 @@ pub async fn dispatch(ctx: &Arc<Ctx>, name: &str, args: Value) -> Result<Respons
         "identity_rescan" => Ok(reply(
             genaryx_api::identity::commands::identity_rescan(&ctx.identity).await,
         )),
+        "identity_risk" => Ok(reply(
+            genaryx_api::identity::commands::identity_risk(&ctx.identity).await,
+        )),
         "identity_status" => Ok(reply(
             genaryx_api::identity::commands::identity_status(&ctx.identity).await,
         )),
@@ -1627,6 +1630,7 @@ mod tests {
             ("identity_list_identities", json!({})),
             ("identity_list_remediations", json!({})),
             ("identity_rescan", json!({})),
+            ("identity_risk", json!({})),
             ("memory_forget", json!({ "memory_id": "m-1" })),
             (
                 "memory_recall",

@@ -117,6 +117,7 @@ Which invariants are held only in part, and how that was found: `docs/invariants
 - 46 A person's grant reaches the agent when it repeats the call, and the raw token is drawn only when a person asks for it; where wardryx keeps no grant the token is shown once; either way it lives in one answer and in one component's memory.
 - 48 A person deciding a held call reads its arguments from the preview wardryx sealed for this console, and the decision names what they read.
 - 49 A closed hold reads as how it was closed, and no outcome wardryx closes by itself reads as a refusal by a person.
+- 62 The address of an approval opens its row and decides nothing.
 
 ### Felyx, the console's copilot
 
@@ -149,6 +150,7 @@ Which invariants are held only in part, and how that was found: `docs/invariants
 - 43 The loop is scored against incidents whose cause is known, on three questions, and a cause is judged on what the answer names.
 - 44 A remedy is a typed value that is checked, proved where a proof exists, and routed to a person, and nothing here applies it.
 - 56 A saved evidence file is VERIFIED only against a key the operator named.
+- 61 An agent's risk level is the one idryx gave, and a missing level never reads as an all-clear.
 - 60 Who an identity acts for is drawn one chain per source, and no arrow stands where no source reported that order.
 - 59 A run's cost shows an estimate as an estimate, and never draws a component the gateway did not give.
 - 57 A tool the console runs has an end, and the console runs a bounded number of them.

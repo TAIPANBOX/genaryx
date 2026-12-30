@@ -44,7 +44,9 @@ export type IdentityError =
   | { kind: "no_environment" }
   | { kind: "unreachable"; reason: string }
   | { kind: "idryx"; status: number | null; message: string }
-  | { kind: "rescan_unavailable" };
+  | { kind: "rescan_unavailable" }
+  /** The box's idryx is older than the risk level; `needs` is the version that has it. */
+  | { kind: "risk_not_reported"; needs: string };
 
 /** Mirrors `genaryx_connectors::IdryxPermission` (`apiPermission`, idryx
  * `server.go:82-86`). The underlying ARN is deliberately not exposed on
@@ -145,6 +147,50 @@ export interface IdryxRecommendation {
   explanation: string;
   code: string;
   created_at: string;
+}
+
+/** One detector at one severity, about one agent (`IdryxRiskReason`). */
+export interface IdryxRiskReason {
+  detector: string;
+  severity: string;
+  class: string;
+  /** When the finding ends if nothing new is seen, or `"record"`. */
+  until: string;
+  findings: number;
+}
+
+/** The level idryx gives one agent, and what it stands on (`IdryxRiskRow`). */
+export interface IdryxRiskRow {
+  agent: string;
+  /** `critical | high | elevated | unknown | baseline`. Not closed: a level
+   * this console does not know is drawn as one, never as `baseline`. */
+  level: string;
+  reasons: IdryxRiskReason[];
+  compound: string[];
+  at_least: boolean;
+  not_read: string[];
+  declared_out: string[];
+  not_observed: string[];
+  notes: IdryxRiskReason[];
+  claimed: IdryxRiskReason[];
+  context: { blast_radius: number; delegation_depth: number; attestation: string; privileged: boolean };
+}
+
+/** What one source plane gave idryx (`IdryxRiskPlane`). */
+export interface IdryxRiskPlane {
+  plane: string;
+  state: string;
+  why: string[];
+  silent: string[];
+}
+
+/** idryx's `idryx.risk/v1` document (`IdryxRiskReport`), without `no_level`:
+ * the connector drops it, since it can name a person. */
+export interface IdryxRiskReport {
+  schema: string;
+  computed_at: string;
+  planes: IdryxRiskPlane[];
+  agents: IdryxRiskRow[];
 }
 
 /** The five identity types idryx's `GET /api/identities` emits (an empty

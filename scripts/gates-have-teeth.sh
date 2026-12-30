@@ -291,6 +291,16 @@ run_case "no-fabricated-rows: the reader of run-cost fills a missing count" fail
 	"$(py 'edit("crates/connectors/src/run_cost.rs", "new_tokens_est: e.new_tokens_est,", "new_tokens_est: e.new_tokens_est.or(Some(e.new_tokens_est.unwrap_or(0))),")')" \
 	"A figure the gateway did not give is absent, not zero."
 
+# invariant 61: an agent idryx gave no level has none.
+run_case "no-fabricated-rows: an agent with no level is drawn as baseline" fail \
+	'./scripts/no-fabricated-rows.sh' \
+	"$(py 'edit("apps/web/src/lib/riskLevel.ts", "const means = LEVEL_MEANS.get(row.level);", "const means = LEVEL_MEANS.get(row.level ?? \"baseline\");")')" \
+	"An agent idryx gave no level has none, and it is said in words."
+run_case "no-fabricated-rows: the reader of the risk level defaults a missing field" fail \
+	'./scripts/no-fabricated-rows.sh' \
+	"$(py 'edit("crates/connectors/src/idryx_risk.rs", "pub level: String,", "#[serde(default)]\n    pub level: String,")')" \
+	"An agent idryx gave no level has none, and it is said in words."
+
 # invariants 5 and 6: web only, and no purchase surface. Both were executed
 # once and both grow back one convenience at a time.
 run_case "web-only-and-unpriced: a desktop shell dependency returns" fail \

@@ -5,6 +5,7 @@ import type {
   IdryxAlert,
   IdryxIdentity,
   IdryxRecommendation,
+  IdryxRiskReport,
 } from "../identityTypes";
 
 /** Thrown by every fetcher below when there is no backend to talk to
@@ -58,6 +59,10 @@ export const fetchAlerts = (): Promise<IdryxAlert[]> => call<IdryxAlert[]>("iden
 export const fetchRemediations = (): Promise<IdryxRecommendation[]> =>
   call<IdryxRecommendation[]>("identity_list_remediations");
 
+/** The level idryx gives each agent. Screens read it through
+ * `lib/riskLevel.ts`'s `readRisk`, which keeps a failure as a failure. */
+export const fetchRisk = (): Promise<IdryxRiskReport> => call<IdryxRiskReport>("identity_risk");
+
 /** Recompute the 21 detectors on demand (`idryx detect --format json`).
  * Returns the same shape `fetchAlerts` does - the caller treats a
  * successful result as the new authoritative alerts view (idryx `serve` is
@@ -78,5 +83,7 @@ export function describeIdentityError(err: IdentityError): string {
       return err.status !== null ? `Idryx error ${err.status}: ${err.message}` : err.message;
     case "rescan_unavailable":
       return "Rescan needs the idryx binary at ~/.taipan/bin/idryx, which was not found.";
+    case "risk_not_reported":
+      return `idryx on this box does not report a risk level; that needs idryx ${err.needs} or later.`;
   }
 }

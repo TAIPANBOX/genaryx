@@ -7,6 +7,7 @@ import type { IdryxDelegationChain, IdryxIdentity } from "../identityTypes";
 import { buildAccessRows } from "./access";
 import { SCREEN_LIMITS, delegationText, identityTypeLabel, sourceLabel } from "./delegationChains";
 import { identityExportRows } from "./identityExport";
+import { RISK_LOADING } from "./riskLevel";
 
 const ANN = "user://acme/ann";
 const LEAD = "agent://acme/lead";
@@ -37,7 +38,7 @@ function identity(over: Partial<IdryxIdentity> = {}): IdryxIdentity {
 
 /** The text a person reads, with React's escaping undone. */
 const page = (i: IdryxIdentity) =>
-  renderToStaticMarkup(createElement(IdentityList, { identities: [i], onOpenAgent: () => {} }))
+  renderToStaticMarkup(createElement(IdentityList, { identities: [i], risk: RISK_LOADING, nowMs: 0, onOpenAgent: () => {} }))
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"');
 
@@ -51,7 +52,7 @@ describe("who an identity acts for", () => {
     expect(delegationText(i)).toBe(want);
     expect(page(i)).toContain(want);
     expect(page(i)).not.toContain("role:deploy ->");
-    expect(identityExportRows([i])[0].on_behalf_of).toBe(want);
+    expect(identityExportRows([i], RISK_LOADING)[0].on_behalf_of).toBe(want);
   });
 
   it("an_idryx_without_chains_lists_principals_and_draws_no_arrow", () => {
@@ -61,7 +62,7 @@ describe("who an identity acts for", () => {
     // As the connector passes an older idryx on: the fields are there, empty.
     expect(delegationText({ ...i, on_behalf_of_by_source: [], on_behalf_of_order_lost: [] })).toBe(`${ANN}, ${LEAD}`);
     expect(delegationText(identity())).toBe("");
-    expect(identityExportRows([identity()])[0].on_behalf_of).toBeNull();
+    expect(identityExportRows([identity()], RISK_LOADING)[0].on_behalf_of).toBeNull();
   });
 
   it("a_source_whose_order_was_lost_is_marked_and_draws_no_arrow", () => {
@@ -99,7 +100,7 @@ describe("who an identity acts for", () => {
     });
     expect(page(lost)).toContain("and 968 more (tokenfuse, order not kept)");
     expect(page(lost)).not.toContain("user://acme/u32,");
-    expect(identityExportRows([lost])[0].on_behalf_of).toContain("user://acme/u999 (tokenfuse, order not kept)");
+    expect(identityExportRows([lost], RISK_LOADING)[0].on_behalf_of).toContain("user://acme/u999 (tokenfuse, order not kept)");
     const many = identity({ on_behalf_of: users, on_behalf_of_by_source: users.map((u) => chain(BUS, u, LEAD)) });
     expect(delegationText(many, SCREEN_LIMITS)).toMatch(/; and 992 more$/);
   });
@@ -114,7 +115,7 @@ describe("what idryx calls an agent", () => {
     ]);
     expect(identityTypeLabel(user)).toBe("human, agent");
     expect(identityTypeLabel(identity())).toBe("agent");
-    expect(identityExportRows([user])[0]).toMatchObject({ type: "human", agent: true });
+    expect(identityExportRows([user], RISK_LOADING)[0]).toMatchObject({ type: "human", agent: true });
     const chips = (i: IdryxIdentity) => page(i).split("</span>agent</span>").length - 1;
     expect(chips(user)).toBe(1);
     expect(chips(identity({ type: "human" }))).toBe(0);

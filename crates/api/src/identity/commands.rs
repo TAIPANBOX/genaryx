@@ -1,6 +1,6 @@
-//! Console commands for the Identity view: three plain reads
+//! Console commands for the Identity view: four plain reads
 //! (`identity_list_identities`/`identity_list_alerts`/
-//! `identity_list_remediations`) plus [`identity_rescan`] (an on-demand
+//! `identity_list_remediations`/`identity_risk`) plus [`identity_rescan`] (an on-demand
 //! `idryx detect --format json` batch, run off the async executor thread -
 //! see its own doc), plus [`identity_status`] so the frontend can render a
 //! clean "no identity plane" / "unreachable" state up front instead of
@@ -18,7 +18,10 @@
 
 use super::env::EnvSource;
 use super::state::{IdentityClient, IdentityInner, IdentityState};
-use genaryx_connectors::{IdryxAlert, IdryxClient, IdryxError, IdryxIdentity, IdryxRecommendation};
+use genaryx_connectors::{
+    IDRYX_RISK_SINCE, IdryxAlert, IdryxClient, IdryxError, IdryxIdentity, IdryxRecommendation,
+    IdryxRiskReport,
+};
 use serde::Serialize;
 
 // ============================================================================
@@ -75,6 +78,11 @@ pub enum IdentityError {
     /// (`~/.taipan/bin/idryx` is not a file) - reported honestly instead of
     /// a fake success or a generic transport-shaped error.
     RescanUnavailable,
+    /// The box's idryx is older than the risk level (invariant 61): `needs` is
+    /// the version that has it. Not a failure of anything else here.
+    RiskNotReported {
+        needs: String,
+    },
 }
 
 impl From<IdryxError> for IdentityError {
@@ -99,6 +107,13 @@ impl From<IdryxError> for IdentityError {
             IdryxError::Cli(message) => IdentityError::Idryx {
                 status: None,
                 message: format!("idryx detect failed: {message}"),
+            },
+            IdryxError::NoRiskRoute => IdentityError::RiskNotReported {
+                needs: IDRYX_RISK_SINCE.to_string(),
+            },
+            e @ IdryxError::Risk(_) => IdentityError::Idryx {
+                status: None,
+                message: e.to_string(),
             },
         }
     }
@@ -211,6 +226,14 @@ pub async fn identity_list_remediations(
         .list_remediations()
         .await
         .map_err(IdentityError::from)
+}
+
+/// `GET /api/risk` - the level idryx gives each agent, with what it stands on
+/// (invariant 61). Read as its own command, so that an idryx without it takes
+/// nothing else of this view away.
+pub async fn identity_risk(state: &IdentityState) -> Result<IdryxRiskReport, IdentityError> {
+    let client = ready_client(&state).await?;
+    client.client.risk().await.map_err(IdentityError::from)
 }
 
 // ============================================================================

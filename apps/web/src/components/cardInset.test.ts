@@ -11,6 +11,7 @@ import { AnomaliesView } from "./AnomaliesView";
 import { ApprovalsInbox } from "./ApprovalsInbox";
 import { BusCoverageFootnote } from "./BusCoverageFootnote";
 import { IdentityAlerts } from "./IdentityAlerts";
+import { RISK_LOADING } from "../lib/riskLevel";
 import { IdentityList } from "./IdentityList";
 import { MemoryStats } from "./MemoryStats";
 import { RunsToolbar } from "./MoneyView";
@@ -149,13 +150,13 @@ describe("Money: the Runs card's sort row", () => {
 
 describe("Identity: the identities table's type filter and note", () => {
   it("the_identity_type_filter_and_note_sit_on_the_20px_inset", () => {
-    const html = inCard(createElement(IdentityList, { identities: [IDENTITY], onOpenAgent: noop }));
+    const html = inCard(createElement(IdentityList, { identities: [IDENTITY], risk: RISK_LOADING, nowMs: 0, onOpenAgent: noop }));
     expect(insetOfText(html, "A dash is a field idryx sent empty")).toBe(INSET);
     expect(insetOfText(html, "human")).toBe(INSET);
   });
 
   it("an_empty_identity_list_says_so_on_the_20px_inset", () => {
-    const html = inCard(createElement(IdentityList, { identities: [], onOpenAgent: noop }));
+    const html = inCard(createElement(IdentityList, { identities: [], risk: RISK_LOADING, nowMs: 0, onOpenAgent: noop }));
     expect(insetOfText(html, "no identities in this snapshot.")).toBe(INSET);
   });
 });

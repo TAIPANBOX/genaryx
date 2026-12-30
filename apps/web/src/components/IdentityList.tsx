@@ -2,13 +2,16 @@ import { useMemo, useState } from "react";
 import { isAgentIdentity } from "../lib/access";
 import { cssVar } from "../lib/cssVars";
 import { SCREEN_LIMITS, delegationText, sourceLabel } from "../lib/delegationChains";
+import { RISK_KEYS, riskFailure, riskMark, riskTime, riskAge, worstFirst, type RiskKey, type RiskRead } from "../lib/riskLevel";
+import { RiskBadge } from "./RiskLevelBlock";
 import { IDENTITY_TYPES, type IdryxIdentity, type IdryxRemediation } from "../identityTypes";
 
-const COLUMNS = "130px 1fr 90px 130px 110px 80px 60px 70px 70px 150px 150px 120px 180px";
+const COLUMNS = "130px minmax(300px, 1fr) 150px 90px 130px 110px 80px 60px 70px 70px 150px 150px 120px 180px";
 
 const HEADERS = [
   "type",
   "id",
+  "risk",
   "source",
   "owner",
   "runtime",
@@ -145,6 +148,57 @@ function TypeFilterChips({
   );
 }
 
+const RISK_FILTER_LABEL: Record<RiskKey, string> = {
+  other: "unrecognised",
+  critical: "critical",
+  high: "high",
+  elevated: "elevated",
+  not_read: "not read",
+  not_reported: "not reported",
+  unknown: "unknown",
+  loading: "reading",
+  baseline: "baseline",
+  none: "no level",
+};
+
+/** One chip for each level somebody has, with how many have it. A chosen level
+ * nobody has any more keeps its chip, or it could not be let go of. */
+function RiskFilterChips({
+  counts,
+  active,
+  onToggle,
+}: {
+  counts: ReadonlyMap<RiskKey, number>;
+  active: ReadonlySet<RiskKey>;
+  onToggle: (k: RiskKey) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 px-5" role="group" aria-label="Filter by risk level">
+      <span className="text-[11px]" style={{ color: "var(--faint)" }}>
+        risk
+      </span>
+      {RISK_KEYS.filter((k) => counts.has(k) || active.has(k)).map((k) => (
+        <button
+          key={k}
+          type="button"
+          className="chip"
+          style={{ cursor: "pointer", opacity: active.has(k) ? 1 : 0.6, paddingLeft: 9 }}
+          aria-pressed={active.has(k)}
+          onClick={() => onToggle(k)}
+        >
+          {RISK_FILTER_LABEL[k]} {counts.get(k) ?? 0}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function toggled<T>(set: ReadonlySet<T>, item: T): ReadonlySet<T> {
+  const next = new Set(set);
+  if (!next.delete(item)) next.add(item);
+  return next;
+}
+
 /**
  * The Identities list (docs/PHASE3.md W2): `GET /api/identities`, with
  * type-filter chips (human/service_account/key/agent/mcp_server). `events`/
@@ -161,12 +215,21 @@ function TypeFilterChips({
  * this table could not show it. The suggestions open under the row rather
  * than into a tooltip, because `explanation` and `code` are both long enough
  * that a tooltip would truncate them and neither survives a screenshot.
+ *
+ * `risk` is the level idryx gives each agent, read apart from the identities: a
+ * box with no level to give keeps every row, and each agent on it says that the
+ * level is missing (invariant 61).
  */
 export function IdentityList({
   identities,
+  risk,
+  nowMs,
   onOpenAgent,
 }: {
   identities: IdryxIdentity[];
+  risk: RiskRead;
+  /** The clock the age of the levels is told by. */
+  nowMs: number;
   /** Phase-3 wave-3 deep link (docs/PHASE3.md W3): opens the Agent 360 card
    * for a row's `id`. */
   onOpenAgent: (agentId: string) => void;
@@ -174,23 +237,49 @@ export function IdentityList({
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const toggleType = (t: string) => {
-    setActiveTypes((prev) => {
-      const next = new Set(prev);
-      if (next.has(t)) next.delete(t);
-      else next.add(t);
-      return next;
-    });
-  };
+  const [activeRisks, setActiveRisks] = useState<ReadonlySet<RiskKey>>(new Set());
+  const [byRisk, setByRisk] = useState(false);
 
-  const rows = useMemo(
-    () => (activeTypes.size === 0 ? identities : identities.filter((i) => activeTypes.has(i.type) || (activeTypes.has("agent") && isAgentIdentity(i)))),
-    [identities, activeTypes],
+  // By `risk` and not by the clock: a level that goes stale keeps its place.
+  const riskKeys = useMemo(
+    () => new Map(identities.map((i) => [i.id, riskMark({ id: i.id, agent: isAgentIdentity(i) }, risk, 0).key])),
+    [identities, risk],
   );
+  const riskCounts = useMemo(() => {
+    const counts = new Map<RiskKey, number>();
+    for (const k of riskKeys.values()) counts.set(k, (counts.get(k) ?? 0) + 1);
+    return counts;
+  }, [riskKeys]);
+
+  const rows = useMemo(() => {
+    const keyOf = (i: IdryxIdentity): RiskKey => riskKeys.get(i.id) ?? "none";
+    const kept = identities.filter(
+      (i) =>
+        (activeTypes.size === 0 || activeTypes.has(i.type) || (activeTypes.has("agent") && isAgentIdentity(i))) &&
+        (activeRisks.size === 0 || activeRisks.has(keyOf(i))),
+    );
+    return byRisk ? worstFirst(kept, keyOf) : kept;
+  }, [identities, activeTypes, activeRisks, byRisk, riskKeys]);
+
+  const failure = riskFailure(risk);
+  const age = risk.state === "read" ? riskAge(risk.report.computed_at, nowMs) : null;
 
   return (
     <div className="flex flex-col gap-2">
-      <TypeFilterChips active={activeTypes} onToggle={toggleType} />
+      <TypeFilterChips active={activeTypes} onToggle={(t) => setActiveTypes((s) => toggled(s, t))} />
+      <RiskFilterChips counts={riskCounts} active={activeRisks} onToggle={(k) => setActiveRisks((s) => toggled(s, k))} />
+
+      {failure !== null && (
+        <span className="text-[11.5px] px-5" style={{ color: "var(--sev-medium)", overflowWrap: "anywhere" }}>
+          {failure.replace(/[^.]$/, "$&.")} The rest of this table does not depend on it.
+        </span>
+      )}
+      {risk.state === "read" && age && (
+        <span className="text-[11px] px-5" style={{ color: age.stale ? "var(--sev-medium)" : "var(--faint)", overflowWrap: "anywhere" }}>
+          Risk is the level idryx gives each agent, computed at {riskTime(risk.report.computed_at)}, {age.text}.
+          {age.stale && " Stale: Refresh reads it again."} Open an agent for what its level stands on.
+        </span>
+      )}
 
       <span className="text-[11px] px-5" style={{ color: "var(--faint)" }}>
         A dash is a field idryx sent empty, which means it recorded no value. An empty "last used" is not the same
@@ -203,7 +292,7 @@ export function IdentityList({
         </div>
       ) : rows.length === 0 ? (
         <div className="px-5 py-6 mono" style={{ color: "var(--faint)", fontSize: 12 }}>
-          no identities match the selected type filter.
+          no identities match the selected filters.
         </div>
       ) : (
         <div style={{ overflowX: "auto" }}>
@@ -211,7 +300,28 @@ export function IdentityList({
             className="grid gap-3 px-5 py-2"
             style={{ gridTemplateColumns: COLUMNS, borderBottom: "1px solid var(--line)" }}
           >
-            {HEADERS.map((label) => (
+            {HEADERS.map((label) => label === "risk" ? (
+              <button
+                key={label}
+                type="button"
+                className="mono text-left"
+                aria-pressed={byRisk}
+                title={byRisk ? "Back to the order idryx lists them in" : "Sort the worst level first"}
+                style={{
+                  fontSize: 10,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: byRisk ? "var(--fg)" : "var(--faint)",
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  cursor: "pointer",
+                }}
+                onClick={() => setByRisk((v) => !v)}
+              >
+                risk {byRisk ? "\u2193" : "\u2195"}
+              </button>
+            ) : (
               <span
                 key={label}
                 className="mono"
@@ -229,7 +339,7 @@ export function IdentityList({
             const open = openId === i.id;
             const delegation = delegationText(i, SCREEN_LIMITS);
             return (
-              <div key={i.id}>
+              <div key={i.id} data-identity={i.id}>
               <div className="grid items-center gap-3 px-5 py-2.5 bus-row" style={{ gridTemplateColumns: COLUMNS }}>
                 <span className="flex flex-wrap items-center gap-1">
                   <TypeChip type={i.type} />
@@ -244,6 +354,9 @@ export function IdentityList({
                 >
                   {i.id}
                 </button>
+                <span className="min-w-0 truncate">
+                  <RiskBadge who={{ id: i.id, agent: isAgentIdentity(i) }} read={risk} nowMs={nowMs} />
+                </span>
                 <span className="mono truncate text-[11px]" style={{ color: "var(--dim)" }}>
                   {sourceLabel(i)}
                 </span>
