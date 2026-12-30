@@ -38,7 +38,7 @@ the event bus tab plays an invented feed and says so.
 
 ```sh
 docker run -d --name genaryx -p 127.0.0.1:7420:7420 -v genaryx:/var/lib/stack \
-  ghcr.io/taipanbox/genaryx:v0.3.0
+  ghcr.io/taipanbox/genaryx:v0.4.0
 echo 'a-long-passphrase' | docker exec -i genaryx genaryx-web set-password --username ops
 ```
 
