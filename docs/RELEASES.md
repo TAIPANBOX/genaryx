@@ -24,10 +24,10 @@ cosign verify ghcr.io/taipanbox/genaryx:v0.3.0@sha256:<digest> \
 gh attestation verify oci://ghcr.io/taipanbox/genaryx:v0.3.0@sha256:<digest> -R TAIPANBOX/genaryx
 ```
 
-The current release is v0.3.0. Its digest is on its [release page](https://github.com/TAIPANBOX/genaryx/releases/tag/v0.3.0):
+The current release is v0.3.0 (2026-12-30):
 
 ```text
-ghcr.io/taipanbox/genaryx:v0.3.0@sha256:<digest>
+ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7
 ```
 
 Both stacks run this image: stack-k8s has pinned it by digest since 1.19.0 and
