@@ -6,7 +6,7 @@ use crate::cloud_stub::spawn_recording_cloud;
 use genaryx_api::identity::IdentityState;
 use genaryx_api::identity::commands::{
     IdentityError, IdentityStatusDto, identity_list_alerts, identity_list_identities,
-    identity_list_remediations, identity_rescan, identity_status,
+    identity_list_remediations, identity_rescan, identity_risk, identity_status,
 };
 use genaryx_api::identity::env::EnvSource;
 use genaryx_api::identity::state::{IdentityClient, IdentityInner};
@@ -114,6 +114,63 @@ async fn a_refused_read_carries_idryxs_status_and_body() {
         Err(IdentityError::Idryx { status, .. }) => assert_eq!(status, Some(404)),
         other => panic!("expected an Idryx error, got {other:?}"),
     }
+}
+
+const RISK: &str = include_str!("../../../connectors/tests/fixtures/risk/risk.json");
+
+#[tokio::test]
+async fn a_box_whose_idryx_reports_no_level_shows_not_reported_never_baseline() {
+    let (base, _log) = spawn_recording_cloud(vec![("/api/identities", "200 OK", identities())]);
+    let state = identity_at(&base, None).await;
+    let said = identity_risk(&state).await.expect_err("no such route");
+    assert_eq!(
+        serde_json::to_value(&said).expect("json"),
+        json!({"kind": "risk_not_reported", "needs": "1.6.0"})
+    );
+    // And the rest of the view is read as before.
+    assert_eq!(
+        identity_list_identities(&state)
+            .await
+            .expect("identities")
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_unreachable_or_unreadable_idryx_is_an_error_and_not_no_risk() {
+    let down = identity_at("http://127.0.0.1:9", None).await;
+    match identity_risk(&down).await {
+        Err(IdentityError::Idryx { status, message }) => {
+            assert_eq!(status, None);
+            assert!(message.starts_with("could not reach idryx"), "{message}");
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+    let (base, _log) = spawn_recording_cloud(vec![(
+        "/api/risk",
+        "200 OK",
+        RISK.replace("idryx.risk/v1", "idryx.risk/v2"),
+    )]);
+    match identity_risk(&identity_at(&base, None).await).await {
+        Err(IdentityError::Idryx { message, .. }) => {
+            assert!(message.contains("idryx.risk/v2"), "{message}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_level_reaches_the_page_as_idryx_gave_it() {
+    let (base, _log) =
+        spawn_recording_cloud(vec![("/api/risk", "200 OK", RISK.to_string())]);
+    let report = identity_risk(&identity_at(&base, None).await)
+        .await
+        .expect("risk");
+    let mut want: serde_json::Value = serde_json::from_str(RISK).expect("fixture");
+    let got = serde_json::to_value(&report).expect("json");
+    assert_eq!(got["agents"], want["agents"].take());
+    assert_eq!(got["computed_at"], want["computed_at"].take());
 }
 
 #[tokio::test]

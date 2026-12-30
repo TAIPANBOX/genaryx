@@ -1,0 +1,13 @@
+What `idryx serve` answered, byte for byte. Do not edit; record again from a newer idryx.
+
+idryx: TAIPANBOX/idryx commit a54d15b8356c0cce326b6df50c4ec5a9d6de20d1 (pull request 154, release 1.6.0)
+
+risk.json          GET /api/risk over an agent inventory, Passports, a TokenFuse journal, a flow log,
+                   an MCP inventory and an Okta log: all five levels, a lower bound, a claim, a
+                   hostile agent id, and a person in `no_level`
+identities.json    GET /api/identities of the same process
+risk-partial.json  GET /api/risk with no flow log and
+                   `--planes registry,permissions,spend_firewall,egress`: a plane not read, a plane
+                   that did not see an agent, a plane declared out
+
+Every id and address is made up (acme.example, documentation addresses).

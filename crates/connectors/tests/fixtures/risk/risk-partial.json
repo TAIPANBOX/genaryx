@@ -1,0 +1,269 @@
+{
+  "schema": "idryx.risk/v1",
+  "computed_at": "2026-12-30T01:36:17Z",
+  "planes": [
+    {
+      "plane": "registry",
+      "state": "read",
+      "why": [],
+      "silent": [],
+      "streams": []
+    },
+    {
+      "plane": "permissions",
+      "state": "read",
+      "why": [],
+      "silent": [],
+      "streams": []
+    },
+    {
+      "plane": "spend_firewall",
+      "state": "read",
+      "why": [],
+      "silent": [
+        "mcp_drift",
+        "runaway_agent"
+      ],
+      "streams": [
+        {
+          "source": "tokenfuse",
+          "file": "tokenfuse.ndjson",
+          "records": 6,
+          "newest": "2026-12-29T23:36:02Z",
+          "declared_quiet": false
+        }
+      ]
+    },
+    {
+      "plane": "egress",
+      "state": "not_read",
+      "why": [
+        "no source of it was loaded"
+      ],
+      "silent": [
+        "beaconing",
+        "claimed_agent_drift",
+        "claimed_agent_unattested",
+        "claimed_agent_unknown",
+        "shadow_ai",
+        "undeclared_llm",
+        "unmanaged_egress",
+        "unrouted_egress"
+      ],
+      "streams": []
+    },
+    {
+      "plane": "mcp",
+      "state": "declared_out",
+      "why": [],
+      "silent": [
+        "agent_shadow_tool",
+        "shadow_mcp"
+      ],
+      "streams": []
+    },
+    {
+      "plane": "sign_in",
+      "state": "not_waited_for",
+      "why": [
+        "no source of it was loaded"
+      ],
+      "silent": [
+        "behavior_anomaly",
+        "impossible_travel",
+        "mfa_fatigue",
+        "new_device",
+        "shared_credential"
+      ],
+      "streams": []
+    }
+  ],
+  "declared_out": [
+    "mcp"
+  ],
+  "agents": [
+    {
+      "agent": "agent://acme.example/refunds",
+      "level": "high",
+      "reasons": [
+        {
+          "detector": "tainted_agent",
+          "severity": "high",
+          "class": "behaviour",
+          "until": "2027-01-28T23:36:02Z",
+          "findings": 1
+        }
+      ],
+      "compound": [],
+      "at_least": true,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 1,
+        "attestation": "spiffe-svid",
+        "privileged": false
+      }
+    },
+    {
+      "agent": "agent://acme.example/\u003cimg src=x onerror=alert(1)\u003e‮",
+      "level": "elevated",
+      "reasons": [
+        {
+          "detector": "bom_incomplete",
+          "severity": "medium",
+          "class": "binding",
+          "until": "record",
+          "findings": 1
+        }
+      ],
+      "compound": [],
+      "at_least": true,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [
+        "spend_firewall"
+      ],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 0,
+        "attestation": "none",
+        "privileged": false
+      }
+    },
+    {
+      "agent": "agent://acme.example/reporter",
+      "level": "elevated",
+      "reasons": [
+        {
+          "detector": "runaway_agent",
+          "severity": "medium",
+          "class": "behaviour",
+          "until": "2027-01-28T23:36:02Z",
+          "findings": 1
+        }
+      ],
+      "compound": [],
+      "at_least": true,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 1,
+        "attestation": "spiffe-svid",
+        "privileged": false
+      }
+    },
+    {
+      "agent": "agent://acme.example/planner",
+      "level": "unknown",
+      "reasons": [],
+      "compound": [],
+      "at_least": false,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 1,
+        "attestation": "spiffe-svid",
+        "privileged": false
+      }
+    },
+    {
+      "agent": "agent://acme.example/scanner",
+      "level": "unknown",
+      "reasons": [],
+      "compound": [],
+      "at_least": false,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 1,
+        "attestation": "spiffe-svid",
+        "privileged": false
+      }
+    },
+    {
+      "agent": "agent://acme.example/sleeper",
+      "level": "unknown",
+      "reasons": [],
+      "compound": [],
+      "at_least": false,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [
+        "spend_firewall"
+      ],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 0,
+        "attestation": "spiffe-svid",
+        "privileged": false
+      }
+    },
+    {
+      "agent": "agent://acme.example/steady",
+      "level": "unknown",
+      "reasons": [],
+      "compound": [],
+      "at_least": false,
+      "not_read": [
+        "egress"
+      ],
+      "declared_out": [
+        "mcp"
+      ],
+      "not_observed": [],
+      "notes": [],
+      "claimed": [],
+      "context": {
+        "blast_radius": 1,
+        "delegation_depth": 1,
+        "attestation": "spiffe-svid",
+        "privileged": false
+      }
+    }
+  ],
+  "no_level": []
+}

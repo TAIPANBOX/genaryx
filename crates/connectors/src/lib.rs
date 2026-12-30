@@ -95,6 +95,7 @@ mod evidence;
 mod gateway;
 mod hetzner;
 mod idryx;
+mod idryx_risk;
 mod mcp_stdio;
 mod mockryx;
 mod qryx;
@@ -136,6 +137,11 @@ pub use idryx::{
     DelegationSource as IdryxDelegationSource, Identity as IdryxIdentity, IdryxClient, IdryxError,
     Permission as IdryxPermission, Recommendation as IdryxRecommendation,
     Remediation as IdryxRemediation,
+};
+pub use idryx_risk::{
+    RISK_SCHEMA as IDRYX_RISK_SCHEMA, RISK_SINCE as IDRYX_RISK_SINCE,
+    RiskContext as IdryxRiskContext, RiskPlane as IdryxRiskPlane, RiskReason as IdryxRiskReason,
+    RiskReport as IdryxRiskReport, RiskRow as IdryxRiskRow,
 };
 pub use mcp_stdio::{McpError, McpStdioClient, ToolDef as McpToolDef};
 pub use mockryx::{

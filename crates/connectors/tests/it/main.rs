@@ -21,6 +21,7 @@ mod evidence_pack_test;
 mod exit_gate_test;
 mod identity_360_test;
 mod idryx_agent_bom_test;
+mod idryx_risk_test;
 mod killer_demo_test;
 mod live_shapes_test;
 mod loopback;

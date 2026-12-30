@@ -101,6 +101,7 @@ const COMMANDS: &[Gate] = &[
     gate("identity_list_alerts", Role::Viewer, false),
     gate("identity_list_identities", Role::Viewer, false),
     gate("identity_list_remediations", Role::Viewer, false),
+    gate("identity_risk", Role::Viewer, false),
     gate("identity_status", Role::Viewer, false),
     gate("lifecycle_blocks", Role::Viewer, false),
     gate("memory_recall", Role::Viewer, false),

@@ -50,6 +50,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use crate::bounded::{self, RunError, Stopped};
+use crate::idryx_risk::{self, RISK_SINCE, RiskReport};
 use crate::slots::{Slot, Slots};
 
 /// How long one `idryx` run may take, and how many go at once.
@@ -109,6 +110,15 @@ pub enum IdryxError {
     /// here is a genuine failure, carrying idryx's own stderr.
     #[error("idryx detect: {0}")]
     Cli(String),
+
+    /// The box's idryx has no `/api/risk`: it is older than
+    /// [`crate::idryx_risk::RISK_SINCE`].
+    #[error("this idryx does not report a risk level; that needs idryx {RISK_SINCE} or later")]
+    NoRiskRoute,
+
+    /// A risk document that cannot be shown, and why.
+    #[error("the risk document was refused: {0}")]
+    Risk(String),
 }
 
 // ---- DTOs (exact wire shapes, idryx internal/server/server.go) --------------
@@ -339,6 +349,13 @@ impl IdryxClient {
     /// `GET /api/remediations` -> every right-size/rotation suggestion.
     pub async fn list_remediations(&self) -> Result<Vec<Recommendation>, IdryxError> {
         self.get("/api/remediations").await
+    }
+
+    /// `GET /api/risk` -> the level of every agent, or why there is none.
+    pub async fn risk(&self) -> Result<RiskReport, IdryxError> {
+        let url = format!("{}/api/risk", self.base_url);
+        let resp = self.http.get(&url).send().await?;
+        idryx_risk::parse(&resp.bytes().await?)
     }
 
     /// `GET /healthz` -> `true` on HTTP 200 (body is the literal `ok`, NOT
