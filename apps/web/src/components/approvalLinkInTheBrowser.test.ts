@@ -19,7 +19,7 @@ let root: Root;
 let host: HTMLDivElement;
 let signedIn: boolean;
 let role: string;
-let approvals: Partial<Approval>[];
+let approvals: Approval[];
 let requests: { url: string; body: string }[];
 let scrolledTo: string[];
 
@@ -43,7 +43,7 @@ function type(id: string, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-const waiting: Partial<Approval> = {
+const waiting: Approval = {
   approval_id: "ap_7f",
   agent_id: "agent://acme.example/payer",
   run_id: "run-1",
@@ -53,16 +53,28 @@ const waiting: Partial<Approval> = {
   decision: null,
   pending: true,
   tool_names: ["pay"],
-  tool_call: null,
+  est_cost_usd: null,
+  reason: null,
   on_behalf_of: null,
+  policy_version: null,
+  org: null,
+  model: null,
+  tool_call: null,
+  hold_kind: null,
+  identity_source: null,
 };
 
 /** Open the console at an address, signed in or out. */
 async function openAt(address: string) {
   window.history.replaceState(null, "", address);
-  const { default: App } = await import("../App");
+  const [{ WebGate }, { PopoverProvider }, { AppShell }] = await Promise.all([
+    import("./WebGate"),
+    import("../lib/popover"),
+    import("./AppShell"),
+  ]);
+  // What `App.tsx` mounts on a box, without the published demo's sign-in steps.
   await act(async () => {
-    root.render(createElement(App));
+    root.render(createElement(WebGate, null, createElement(PopoverProvider, null, createElement(AppShell))));
   });
 }
 
@@ -93,8 +105,8 @@ beforeEach(async () => {
     },
   );
   scrolledTo = [];
-  Element.prototype.scrollIntoView = function (this: Element) {
-    scrolledTo.push(this.id);
+  Element.prototype.scrollIntoView = function (this: Element, how?: boolean | ScrollIntoViewOptions) {
+    scrolledTo.push(`${this.id} ${typeof how === "object" ? how.behavior : ""}`);
   };
   signedIn = true;
   role = "approver";
@@ -142,7 +154,11 @@ describe("following the address of an approval", () => {
     await told(/ap_7f waits for a decision/);
     expect(document.getElementById("approval-ap_7f")?.className).toContain("approval-focused");
     expect(document.getElementById("approval-ap_8")?.className).not.toContain("approval-focused");
-    expect(scrolledTo).toEqual(["approval-ap_7f"]);
+    // At once: a smooth scroll is dropped when the decision stream above the
+    // list fills in under it, and the person is left at the top of the page.
+    expect(scrolledTo).toEqual(["approval-ap_7f instant"]);
+    // The note stays in view with the row, which can be far down the list.
+    expect((document.querySelector('[data-testid="approval-link"]') as HTMLElement).style.position).toBe("sticky");
   });
 
   it("the_address_outlives_the_sign_in_and_leads_to_no_other_host", async () => {

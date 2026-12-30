@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fullText from "../../../../crates/connectors/tests/fixtures/risk/risk.json?raw";
 import type { IdryxAlert, IdryxRiskReport } from "../identityTypes";
+import type { Approval } from "../policyTypes";
+import { approvalLinkFrom } from "./approvalLink";
 import { mockInvoke } from "./mockPreview";
 
 const real = JSON.parse(fullText) as IdryxRiskReport;
@@ -27,6 +29,16 @@ describe("the preview's risk document", () => {
       expect(loud.has(a.agent), a.agent).toBe(false);
       expect([...a.reasons, ...a.not_read, ...a.not_observed]).toEqual([]);
       expect(a.at_least).toBe(false);
+    }
+  });
+});
+
+describe("the preview's approvals", () => {
+  it("every_approval_of_the_preview_has_an_address", async () => {
+    const approvals = await mockInvoke<Approval[]>("policy_list_approvals");
+    expect(approvals.length).toBeGreaterThan(0);
+    for (const { approval_id } of approvals) {
+      expect(approvalLinkFrom({ pathname: `/approvals/${approval_id}`, hash: "" }), approval_id).toEqual({ id: approval_id });
     }
   });
 });

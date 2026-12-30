@@ -117,6 +117,7 @@ Which invariants are held only in part, and how that was found: `docs/invariants
 - 46 A person's grant reaches the agent when it repeats the call, and the raw token is drawn only when a person asks for it; where wardryx keeps no grant the token is shown once; either way it lives in one answer and in one component's memory.
 - 48 A person deciding a held call reads its arguments from the preview wardryx sealed for this console, and the decision names what they read.
 - 49 A closed hold reads as how it was closed, and no outcome wardryx closes by itself reads as a refusal by a person.
+- 62 The address of an approval opens its row and decides nothing.
 
 ### Felyx, the console's copilot
 

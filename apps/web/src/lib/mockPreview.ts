@@ -2329,7 +2329,7 @@ function mockApprovals() {
   const needHuman = FLEET.filter((a) => a.allowed.some((x) => x.includes("human")));
   const pick = needHuman.slice(0, 6);
   const rows = pick.map((a, i) => {
-    const approvalId = `ap_${(pseudo(a.name + "ap") * 1e12).toString(16).slice(0, 10)}`;
+    const approvalId = `ap_${(pseudo(a.name + "ap") * 1e12).toString(16).replace(".", "").slice(0, 10)}`;
     const decided = decidedApprovals.get(approvalId) ?? null;
     const toolNames = a.allowed.filter((x) => x.includes("_read") || x.includes("run") || x.includes("apply")).slice(0, 2);
     return {
@@ -2390,7 +2390,7 @@ function mockApprovals() {
   const closer = needHuman[needHuman.length - 1];
   if (closer) {
     const closedRow = (suffix: string, decision: string, decidedBy: string, waitedMs: number, agoMs: number) => ({
-      approval_id: `ap_${(pseudo(closer.name + suffix) * 1e12).toString(16).slice(0, 10)}`,
+      approval_id: `ap_${(pseudo(closer.name + suffix) * 1e12).toString(16).replace(".", "").slice(0, 10)}`,
       agent_id: agentId(closer),
       run_id: `${closer.name}-${suffix}`,
       requested_at: ago(agoMs + waitedMs),
@@ -5099,7 +5099,7 @@ function slugTool(s: string): string {
 function bankApprovals() {
   type Row = ReturnType<typeof approvalRow>;
   function approvalRow(a: FleetAgent, tool: string, suffix: string, requestedMs: number, est: number, reason: string, decided: { decision: string; by: string; atMs: number } | null, runId?: string) {
-    const id = `ap_${(pseudo(a.id + suffix) * 1e12).toString(16).slice(0, 10)}`;
+    const id = `ap_${(pseudo(a.id + suffix) * 1e12).toString(16).replace(".", "").slice(0, 10)}`;
     const op = decidedApprovals.get(id) ?? null;
     const d = op ? { decision: op.decision, by: "console-op", atMs: op.decidedAt } : decided;
     return {

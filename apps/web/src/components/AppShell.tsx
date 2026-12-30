@@ -6,6 +6,7 @@ import { muteKey } from "../lib/notifications";
 import { useApprovalNotifications } from "../lib/useApprovalNotifications";
 import type { MailLink } from "../lib/mailLink";
 import { mailLinkFrom, mailLinkNotice, parseMailLink } from "../lib/mailLink";
+import { approvalLinkFrom, type ApprovalLink } from "../lib/approvalLink";
 import type { ViewId } from "../lib/views";
 import { Agent360 } from "./Agent360";
 import { AgentDetailCard } from "./AgentDetailCard";
@@ -49,6 +50,17 @@ import { WatchDock } from "./WatchDock";
  * happened" rather than a permanent marker. The row stays fully visible and
  * interactive either way; only the highlight fades. */
 const FOCUS_HIGHLIGHT_MS = 6_000;
+
+/** Take an address that was acted on out of the address bar: the path when the
+ * path was the link, and otherwise only the fragment. */
+function clearAddress(pathWasTheLink: boolean) {
+  try {
+    window.history.replaceState(null, "", pathWasTheLink ? "/" : window.location.pathname + window.location.search);
+  } catch {
+    // Some embedded webviews refuse this. The console is already showing
+    // the right panel by then, which is the part that matters.
+  }
+}
 
 /** Agent 360 compare (below this width there is no honest way to show two
  * 720px-wide cards - see `Agent360.tsx`'s own width comment - side by side
@@ -152,7 +164,18 @@ export function AppShell() {
   // moment, so the link survives the gate without anything having to remember
   // it across a navigation.
   const [mailLink, setMailLink] = useState<MailLink | null>(null);
+  // The other address a person can arrive by, `/approvals/{id}` (see
+  // `lib/approvalLink.ts`), kept until it is dismissed: the Policy tab says what
+  // became of that approval for as long as it is open.
+  const [approvalLink, setApprovalLink] = useState<ApprovalLink | null>(null);
   useEffect(() => {
+    const approval = approvalLinkFrom(window.location);
+    if (approval !== null) {
+      setApprovalLink(approval);
+      setView("policy");
+      clearAddress(approvalLinkFrom({ pathname: window.location.pathname, hash: "" }) !== null);
+      return;
+    }
     // Path first, fragment second: see `mailLinkFrom`. The fragment form is
     // what makes this work on a static deployment, where a file server asked
     // for `/i/budget_exhausted:run-42` answers 404 and the click never reaches
@@ -205,15 +228,7 @@ export function AppShell() {
     // actually served from and must survive: a static deployment lives under
     // `/demo/`, and replacing that with `/` would point a reload at the site
     // root instead of the console.
-    const cleared = parseMailLink(window.location.pathname) !== null
-      ? "/"
-      : window.location.pathname + window.location.search;
-    try {
-      window.history.replaceState(null, "", cleared);
-    } catch {
-      // Some embedded webviews refuse this. The console is already showing
-      // the right panel by then, which is the part that matters.
-    }
+    clearAddress(parseMailLink(window.location.pathname) !== null);
     // Deliberately mount-only. `open` and `onOpenAgent` are stable for this
     // component's life, and re-running this would re-open the card every time
     // one of them changed identity, on a link that has already been consumed
@@ -493,7 +508,9 @@ export function AppShell() {
         )}
         {view === "policy" && (
           <PolicyView
-            focusApprovalId={focusApprovalId}
+            focusApprovalId={focusApprovalId ?? approvalLink?.id ?? null}
+            approvalLink={approvalLink}
+            onDismissApprovalLink={() => setApprovalLink(null)}
             mutedKeys={mutedKeys}
             onToggleMuteAgent={onToggleMuteAgent}
             onOpenAgent={onOpenAgent}
