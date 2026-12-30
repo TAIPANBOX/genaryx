@@ -113,6 +113,10 @@ export function MemoryRecall({
         </button>
       </div>
 
+      <span className="text-[11px]" style={{ color: "var(--faint)" }}>
+        Engram 3.2.0 and later leaves out a memory whose verification has expired, and this list does not count them.
+      </span>
+
       {error && (
         <div className="d-card px-3 py-2 mono" style={{ fontSize: 11.5, color: "var(--sev-high)" }}>
           {describeMemoryError(error)}

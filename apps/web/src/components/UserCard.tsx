@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isAgentIdentity } from "../lib/access";
 import { userHandle } from "../lib/agentRecord";
 import { spendByAgent } from "../lib/dashData";
 import { blockUser, fetchUserRecord, type EntityAgent, type UserRecord } from "../lib/entityRecords";
@@ -21,10 +22,10 @@ import { WatchToggleButton } from "./WatchDock";
  * identity plane says this handle owns; their runs give spend/calls/teams.
  * Returns null when this handle owns nothing that shows up (render the honest
  * empty state, never a fabricated row). */
-function buildUserRecord(handle: string, runs: Parameters<typeof spendByAgent>[0], identities: { id: string; type: string; owner: string }[]): UserRecord | null {
+function buildUserRecord(handle: string, runs: Parameters<typeof spendByAgent>[0], identities: { id: string; type: string; agent?: boolean; owner: string }[]): UserRecord | null {
   const ownerOf = new Map<string, string>();
   for (const idn of identities) {
-    if (idn.type === "agent" || idn.id.startsWith("agent://")) {
+    if (isAgentIdentity(idn) || idn.id.startsWith("agent://")) {
       const h = userHandle(idn.owner ?? "").trim();
       if (h) ownerOf.set(idn.id, h);
     }

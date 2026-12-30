@@ -65,6 +65,19 @@ export interface IdryxRemediation {
   created_at: string;
 }
 
+/** Whose word a delegation chain is. `shown` is idryx's safe-to-draw form. */
+export interface IdryxDelegationSource {
+  source: string;
+  stream: string;
+  undeclared: boolean;
+  shown: string;
+}
+
+/** One delegation chain one source gave, root first. */
+export interface IdryxDelegationChain extends IdryxDelegationSource {
+  principals: string[];
+}
+
 /** Mirrors `genaryx_connectors::IdryxIdentity` (`apiIdentity`, idryx
  * `server.go:119-134`) field-for-field, including the Rust
  * `#[serde(rename = "type")]` on `identity_type` - the wire (and this
@@ -78,17 +91,27 @@ export interface IdryxIdentity {
   /** `human | service_account | key | agent | mcp_server`. Not a closed
    * enum on the wire - an unrecognized value must still render. */
   type: string;
+  /** True when some source calls it an agent, whatever `type` says. Not set by
+   * an idryx older than 1.5.0: read it through `isAgentIdentity`. */
+  agent?: boolean;
   privileged: boolean;
   /** e.g. `aws_iam`, `gcp_iam`, `agents`, `mcp`, `okta`, `tokenfuse`, `wardryx`. */
   source: string;
+  /** `source` in idryx's safe-to-draw form; empty before 1.5.0. */
+  source_shown?: string;
   owner: string;
   /** `"YYYY-MM-DD HH:MM:SS UTC"` when known, else `""` (a different format
    * from `IdryxAlert.time`). */
   created: string;
   last_used: string;
   runtime: string;
-  /** The delegation chain, root-first, max depth 32. */
+  /** Every principal any source names. A union and not a chain (idryx 1.5.0):
+   * draw it through `lib/delegationChains.ts`, never with arrows. */
   on_behalf_of: string[];
+  /** One entry per chain a source gave; empty before 1.5.0. */
+  on_behalf_of_by_source?: IdryxDelegationChain[];
+  /** The sources with a chain whose order was not kept. */
+  on_behalf_of_order_lost?: IdryxDelegationSource[];
   permissions: IdryxPermission[];
   remediation: IdryxRemediation | null;
   rotation: IdryxRemediation | null;

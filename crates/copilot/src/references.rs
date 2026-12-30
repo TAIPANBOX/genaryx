@@ -88,7 +88,7 @@ impl Kind {
 fn kind_of(tool: &str, key: &str) -> Kind {
     match (key, tool) {
         ("run_id", _) => Kind::Run,
-        ("agent_id" | "identity" | "on_behalf_of", _) => Kind::Agent,
+        ("agent_id" | "identity" | "on_behalf_of" | "principals", _) => Kind::Agent,
         ("approval_id", _) => Kind::Approval,
         ("id", "incidents") => Kind::Incident,
         ("id" | "name" | "target", "policies") => Kind::Policy,
@@ -1565,6 +1565,7 @@ mod tests {
         assert_eq!(kind_of("anything", "run_id"), Kind::Run);
         assert_eq!(kind_of("identity_alerts", "identity"), Kind::Agent);
         assert_eq!(kind_of("identities", "on_behalf_of"), Kind::Agent);
+        assert_eq!(kind_of("identities", "principals"), Kind::Agent);
         assert_eq!(kind_of("approvals_inbox", "approval_id"), Kind::Approval);
         assert_eq!(kind_of("incidents", "id"), Kind::Incident);
         assert_eq!(kind_of("policies", "target"), Kind::Policy);

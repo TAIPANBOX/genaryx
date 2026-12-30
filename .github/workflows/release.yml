@@ -62,8 +62,8 @@ env:
   # names (the peeled commit of `git ls-remote --tags`).
   QRYX_REF: d52fa347f43b11e2e45c6b165ffe68aedbce501e      # qryx v1.3.0
   MOCKRYX_REF: 167a3dc66c98e971079690b93c6dbde61ce33e4a   # mockryx v0.6.0
-  VERDRYX_REF: 9438b421724c5c10b4cd833c32acbcf235f4a2bc   # verdryx v0.5.0
-  ENGRAM_REF: 28ad83f9a37f54e23797c833b40921033b04c334    # engram v3.1.0
+  VERDRYX_REF: 9404e9ca9bd443c6c7c355d4deae3c98171d94aa   # verdryx v0.6.0
+  ENGRAM_REF: 5fd261c59fd43c4ca1046a59ae15e91e7175b8c1    # engram v3.2.0
 
 jobs:
   # One version, read from the tree, on every event. Cargo's workspace version

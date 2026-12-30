@@ -200,6 +200,10 @@
           "value": "TRAILRYX_WITNESS_ATTESTATIONS",
           "why": "Read by crates/api/src/record/mod.rs, trailryx's own name for the folder of witness attestations that `trailryx-node read --pack` puts in a pack. The console passes it to that one child and to no other; unset, a pack carries no witnesses and trailryx-verify says so. Declared rather than checked for the same structural reason as WARDRYX_POLICY_ARCHIVE above."
         },
+        "a_foreign_prefixed_read_this_suite_cannot_prove_8": {
+          "value": "TOKENFUSE_PRICE_BOOK",
+          "why": "Read by crates/api/src/money/run_cost.rs, tokenfuse's own name for the price book file the gateway runs with. The console passes it to `tokenfuse run-cost` and to no other child; unset, a call priced from a row the console's tokenfuse lacks is counted on the cost panel with the setting that fixes it. The same reader takes TOKENFUSE_DATA_DIR, declared above. Declared rather than checked for the same structural reason as WARDRYX_POLICY_ARCHIVE above."
+        },
         "the_secret_is_read_by_reference": {
           "value": "GENARYX_COPILOT_API_KEY_REF=env:<NAME>",
           "why": "The copilot's key is not read from a variable this repository names. It reads the REFERENCE and then the variable the reference points at, so the name is the deployment's choice. stack-k8s picks GENARYX_COPILOT_KEY. Nothing here can check a name it never sees."

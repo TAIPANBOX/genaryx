@@ -132,7 +132,8 @@ pub use gateway::{
 };
 pub use hetzner::{HetznerClient, HetznerError, HetznerServer};
 pub use idryx::{
-    Alert as IdryxAlert, Identity as IdryxIdentity, IdryxClient, IdryxError,
+    Alert as IdryxAlert, DelegationChain as IdryxDelegationChain,
+    DelegationSource as IdryxDelegationSource, Identity as IdryxIdentity, IdryxClient, IdryxError,
     Permission as IdryxPermission, Recommendation as IdryxRecommendation,
     Remediation as IdryxRemediation,
 };

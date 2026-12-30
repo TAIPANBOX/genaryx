@@ -18,7 +18,7 @@ impl Tool for Identities {
         "identities"
     }
     fn description(&self) -> &'static str {
-        "Every agent/service identity in the loaded Idryx snapshot (id, kind, permissions, attestation state). Use to see who exists and how they are attested."
+        "Every agent/service identity in the loaded Idryx snapshot (id, kind, permissions, attestation state). `agent` is true when some source calls it an agent, whatever its type. `on_behalf_of` is every principal any source names, in no order that means anything; each entry of `on_behalf_of_by_source` is one delegation chain, root first, with the source that gave it, and `on_behalf_of_order_lost` names the sources whose order was not kept. Use to see who exists and how they are attested."
     }
     async fn run(&self, clients: &Clients, _args: &Value) -> Result<Value, ToolError> {
         let idryx = clients
