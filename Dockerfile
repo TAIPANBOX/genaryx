@@ -74,7 +74,7 @@ RUN cd qryx    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qryx
 # labels below. When a stack moves either plane, this repository cuts a patch
 # release with the new pin.
 FROM ghcr.io/taipanbox/wardryx:v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5 AS wardryx-engine
-FROM ghcr.io/taipanbox/tokenfuse:v1.38.0@sha256:7d2a55ed1608fa6f6a3bcf5aff21315105bf1fef3a8dcd4042034a340009ffcd AS tokenfuse-engine
+FROM ghcr.io/taipanbox/tokenfuse:v1.39.0@sha256:94888c2e03d913cfbf61f1f8b2b56ce7604128d6bf9e313f28fa6596ca5dd020 AS tokenfuse-engine
 # The Record tab (invariant 54) packs the store with `trailryx-node read
 # --pack` and checks the pack with `trailryx-verify`, so both come from the
 # trailryx release whose crates crates/api pins (scripts/record-pin-is-the-image.sh
@@ -96,7 +96,7 @@ LABEL org.opencontainers.image.title="genaryx"
 LABEL org.opencontainers.image.source="https://github.com/TAIPANBOX/genaryx"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 LABEL dev.taipanbox.engine.wardryx="v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5"
-LABEL dev.taipanbox.engine.tokenfuse="v1.38.0@sha256:7d2a55ed1608fa6f6a3bcf5aff21315105bf1fef3a8dcd4042034a340009ffcd"
+LABEL dev.taipanbox.engine.tokenfuse="v1.39.0@sha256:94888c2e03d913cfbf61f1f8b2b56ce7604128d6bf9e313f28fa6596ca5dd020"
 LABEL dev.taipanbox.engine.trailryx="v1.9.0@sha256:04232c404843939ec4475339dceb2314e7d6076b42cf9c546018fd0098ff2f59"
 
 # The two Python tools, installed as real commands (`verdryx`, `engram-mcp`).
