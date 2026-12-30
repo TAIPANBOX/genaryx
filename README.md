@@ -56,7 +56,7 @@ already connected to every service.
 |---|---|
 | **Money** | spend per run against its cap, unit budgets, what one run cost by component (tokenfuse 1.38.0 or later), and kill, cap and replay on the row ([TokenFuse](https://github.com/TAIPANBOX/tokenfuse)) |
 | **Policy** | each allow, deny and hold as it happens, and the queue of calls waiting for a person ([Wardryx](https://github.com/TAIPANBOX/wardryx)) |
-| **Identity** | which agent acts for whom, as a graph, with findings and the risk level of each agent ([Idryx](https://github.com/TAIPANBOX/idryx)) |
+| **Identity** | which agent acts for whom, as a graph, with findings and the risk level of each agent (idryx 1.6.0 or later) ([Idryx](https://github.com/TAIPANBOX/idryx)) |
 | **Delegation** | revoke a compromised delegation from the console ([Vouchryx](https://github.com/TAIPANBOX/vouchryx)) |
 | **Incidents** | one incident with its cause, its case file and a remedy checked before it is applied |
 | **Quality, drills, memory** | cost per outcome ([Verdryx](https://github.com/TAIPANBOX/verdryx)), rehearsed attacks ([Mockryx](https://github.com/TAIPANBOX/mockryx)), agent memory ([Engram](https://github.com/TAIPANBOX/engram)) |
